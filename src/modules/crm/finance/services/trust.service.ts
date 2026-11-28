@@ -43,6 +43,7 @@ import {
   TrustNotifierService,
 } from './trust-support.service';
 import type { TrustActor } from './trust-support.service';
+import { TrustBankPostingService } from './trust-bank-posting.service';
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const fmt = (n: number, cur: string) =>
@@ -89,6 +90,7 @@ export class TrustLedgerService {
     private readonly mandateService: MandateService,
     private readonly audit: TrustAuditService,
     private readonly notifier: TrustNotifierService,
+    private readonly bankPosting: TrustBankPostingService,
   ) {}
 
   // One aggregation for every ledger's figures, so the register never
@@ -470,13 +472,22 @@ export class TrustLedgerService {
       tenantId,
       bankAccountId,
     );
+    // Money the ledgers already carry that has not reached the bank
+    // account's feed yet — the usual reason the two sides disagree.
+    const waiting = await this.bankPosting.pending(tenantId, bankAccountId);
+    const variance = round2(bankBalance - ledgerTotal);
     return {
       bankAccountId,
       bankBalance,
       ledgerTotal,
       ledgerCount: ledgers.length,
-      variance: round2(bankBalance - ledgerTotal),
-      matched: Math.abs(bankBalance - ledgerTotal) < 0.01,
+      variance,
+      matched: Math.abs(variance) < 0.01,
+      unpostedCount: waiting.count,
+      unpostedNet: waiting.net,
+      // Posting everything waiting would close the gap exactly.
+      explainedByUnposted:
+        waiting.count > 0 && Math.abs(variance + waiting.net) < 0.01,
       ledgers: rows,
     };
   }
@@ -562,6 +573,7 @@ export class TrustMovementService {
     private readonly mandateService: MandateService,
     private readonly audit: TrustAuditService,
     private readonly notifier: TrustNotifierService,
+    private readonly bankPosting: TrustBankPostingService,
   ) {}
 
   private async nextRef(tenantId: Types.ObjectId): Promise<string> {
@@ -748,7 +760,18 @@ export class TrustMovementService {
         'Deposit received',
         `${fmt(dto.amount, ledger.currency)} was received into your trust ledger (ref ${dto.reference}).`,
       );
-      return created.toObject();
+      // One click is enough: unless the preparer turned it off, the deposit
+      // also lands on the trust bank account's feed, so the bank balance and
+      // the client ledgers move together.
+      let bankPosted = false;
+      let bankPostError = '';
+      if (dto.postToBank !== false) {
+        const r = await this.bankPosting.tryPost(tenantId, created._id, actor);
+        bankPosted = r.posted;
+        bankPostError = r.error;
+      }
+      const fresh = await this.model.findById(created._id).lean();
+      return { ...(fresh ?? created.toObject()), bankPosted, bankPostError };
     } catch (e) {
       discard();
       throw e;
@@ -1370,8 +1393,17 @@ export class TrustMovementService {
       'Drawdown made',
       `${fmt(m.amount, ledger.currency)} was drawn from your trust ledger${m.linkLabel ? ` against ${m.linkLabel}` : ''}${m.payeeName ? `, paid to ${m.payeeName}` : ''}.`,
     );
+    // The money has left: take it off the trust bank account too, so the
+    // three-way reconciliation still balances. A failure is left for the
+    // Post-to-bank button rather than undoing an approved drawdown.
+    const bank = await this.bankPosting.tryPost(tenantId, m._id, actor);
     await this.checkReplenishment(tenantId, String(m.ledgerId), actor);
-    return m.toObject();
+    const fresh = await this.model.findById(m._id).lean();
+    return {
+      ...(fresh ?? m.toObject()),
+      bankPosted: bank.posted,
+      bankPostError: bank.error,
+    };
   }
 
   // After money leaves, if the ledger has fallen below its retainer

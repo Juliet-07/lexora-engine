@@ -44,6 +44,7 @@ export enum TxLinkType {
   BILL = 'Bill',
   PAYROLL = 'Payroll',
   MANUAL = 'Manual',
+  TRUST = 'Trust',
 }
 
 @Schema({ timestamps: true, collection: 'crm_bank_transactions' })

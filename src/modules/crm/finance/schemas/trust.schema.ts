@@ -260,6 +260,15 @@ export class TrustMovement {
   @Prop({ type: Date, default: null }) periodEnd: Date | null;
   @Prop({ default: false }) firmRetained: boolean;
 
+  // Posting to the trust bank account. Recording a deposit or approving a
+  // drawdown updates the client's ledger and the books; "posting" is the
+  // matching entry on the trust BANK ACCOUNT's feed, so the bank balance and
+  // the sum of client ledgers stay equal (the three-way reconciliation).
+  @Prop({ type: Date, default: null }) bankPostedAt: Date | null;
+  @Prop({ default: null }) bankPostedBy: string | null;
+  @Prop({ type: Types.ObjectId, default: null })
+  bankTxId: Types.ObjectId | null;
+
   @Prop({
     type: [
       {
@@ -294,6 +303,7 @@ export enum TrustAuditAction {
   LEDGER_CREATED = 'Ledger created',
   LEDGER_UPDATED = 'Ledger updated',
   DEPOSIT_RECORDED = 'Deposit recorded',
+  BANK_POSTED = 'Posted to bank',
   DRAWDOWN_DRAFTED = 'Drawdown drafted',
   DRAWDOWN_PREPARED = 'Drawdown prepared',
   DRAWDOWN_FIRST_APPROVED = 'Drawdown first approval',

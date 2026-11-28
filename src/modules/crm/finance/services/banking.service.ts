@@ -378,6 +378,46 @@ export class BankTransactionService {
     return created.toObject();
   }
 
+  // A bank-feed entry that mirrors a movement the books already carry
+  // (a trust deposit or drawdown). The general ledger was posted when the
+  // movement happened, so this writes the feed line only — posting the
+  // ledger again would count the same money twice. It is created already
+  // matched to its source, and respects a signed-off reconciliation period.
+  async recordLinkedEntry(
+    tenantId: string,
+    e: {
+      accountId: string;
+      date: Date;
+      description: string;
+      amount: number;
+      linkType: TxLinkType;
+      linkId: string;
+      linkLabel: string;
+    },
+  ) {
+    const account = await this.accountModel
+      .findOne({
+        _id: e.accountId,
+        tenantId: new Types.ObjectId(tenantId),
+      })
+      .lean();
+    if (!account) throw new NotFoundException('Bank account not found');
+    await this.assertPeriodOpen(tenantId, e.accountId, e.date);
+    const created = await this.model.create({
+      tenantId: new Types.ObjectId(tenantId),
+      accountId: new Types.ObjectId(e.accountId),
+      date: e.date,
+      description: e.description,
+      amount: e.amount,
+      currency: account.currency ?? 'USD',
+      status: TxStatus.MATCHED,
+      linkType: e.linkType,
+      linkId: new Types.ObjectId(e.linkId),
+      linkLabel: e.linkLabel,
+    });
+    return created.toObject();
+  }
+
   // Which real bank GL account the transaction hits — Trust and Fund
   // both need their own ring-fenced code, same reasoning both are
   // excluded from Cash Forecast's operating-only view. Anything else

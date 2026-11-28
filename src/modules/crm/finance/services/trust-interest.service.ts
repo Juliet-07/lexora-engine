@@ -24,6 +24,7 @@ import {
   TrustNotifierService,
 } from './trust-support.service';
 import type { TrustActor } from './trust-support.service';
+import { TrustBankPostingService } from './trust-bank-posting.service';
 
 const DAY = 86400000;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -65,6 +66,7 @@ export class TrustInterestService {
     private readonly glPostingService: GlPostingService,
     private readonly audit: TrustAuditService,
     private readonly notifier: TrustNotifierService,
+    private readonly bankPosting: TrustBankPostingService,
   ) {}
 
   private earns(l: any) {
@@ -414,6 +416,15 @@ export class TrustInterestService {
       currency: l.currency,
       actor,
     });
+    // Client interest was paid into the trust account by the bank — put it
+    // on the trust bank account's feed too so the reconciliation holds.
+    if (movement && clientOwned) {
+      await this.bankPosting.tryPost(
+        tenantId,
+        movement._id,
+        actor ?? { id: 'system', name: 'System' },
+      );
+    }
     if (movement && clientOwned) {
       await this.notifier.notify(
         tenantId,

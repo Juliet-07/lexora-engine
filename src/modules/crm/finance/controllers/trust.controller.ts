@@ -28,6 +28,7 @@ import type { Response } from 'express';
 import {
   TrustLedgerService,
   TrustMovementService,
+  TrustBankPostingService,
   TrustAuditService,
   TrustInterestService,
   TrustReportService,
@@ -230,7 +231,54 @@ export class TrustMovementController {
   constructor(
     private readonly service: TrustMovementService,
     private readonly audit: TrustAuditService,
+    private readonly bankPosting: TrustBankPostingService,
   ) {}
+
+  @Get('bank-posting/pending')
+  @ApiQuery({ name: 'bankAccountId', required: false })
+  @ApiOperation({
+    summary:
+      'Movements already in the client ledgers that have not been posted to the trust bank account yet',
+  })
+  async pendingBankPosting(
+    @Query('bankAccountId') bankAccountId: string,
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+  ) {
+    const r = await this.bankPosting.pending(t || u, bankAccountId);
+    return { count: r.count, net: r.net };
+  }
+
+  @Post('bank-posting/run')
+  @ApiOperation({
+    summary:
+      'One click: post every waiting deposit, interest credit and approved drawdown to the trust bank account',
+  })
+  async postAllToBank(
+    @Body() body: { bankAccountId?: string },
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+    @Req() req: any,
+  ) {
+    return this.bankPosting.postAll(
+      t || u,
+      body?.bankAccountId,
+      await this.audit.actor(u, req.ip),
+    );
+  }
+
+  @Post(':id/post-to-bank')
+  @ApiOperation({
+    summary: 'Post one movement to the trust bank account (safe to repeat)',
+  })
+  async postToBank(
+    @Param('id') id: string,
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+    @Req() req: any,
+  ) {
+    return this.bankPosting.post(t || u, id, await this.audit.actor(u, req.ip));
+  }
 
   @Get()
   @ApiQuery({ name: 'ledgerId', required: false })

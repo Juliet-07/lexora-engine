@@ -1105,6 +1105,18 @@ export class RecordTrustDepositDto {
   @ApiProperty() @IsString() sourceOfFunds: string;
   @ApiPropertyOptional() @IsOptional() @IsString() purpose?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() internalNotes?: string;
+  @ApiPropertyOptional({
+    description:
+      'Also add the deposit to the trust bank account (default true) so the bank balance and client ledgers stay equal',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === 'false' || value === false || value === 0 || value === '0'
+      ? false
+      : true,
+  )
+  @IsBoolean()
+  postToBank?: boolean;
   // Kept for older callers — the real preparer is always the signed-in user.
   @ApiPropertyOptional() @IsOptional() @IsString() preparedBy?: string;
 }
