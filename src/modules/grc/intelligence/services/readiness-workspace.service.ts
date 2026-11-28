@@ -17,6 +17,7 @@ import {
   ReadinessAssessment,
   ReadinessAssessmentDocument,
   DATA_ROOM_TEMPLATE,
+  RENAMED_ROOM_ITEMS,
   PIPELINE_STAGES,
   effectiveRoomStatus,
 } from '../schemas';
@@ -67,7 +68,19 @@ export class ReadinessWorkspaceService {
   private async ensure(tenantId: string): Promise<ReadinessWorkspaceDocument> {
     const tId = new Types.ObjectId(tenantId);
     const found = await this.model.findOne({ tenantId: tId });
-    if (found) return found;
+    if (found) {
+      // Bring renamed checklist items in line (keeps status/uploads).
+      let renamed = false;
+      for (const r of found.room as any[]) {
+        const next = RENAMED_ROOM_ITEMS[r.name];
+        if (next) {
+          r.name = next;
+          renamed = true;
+        }
+      }
+      if (renamed) await found.save();
+      return found;
+    }
     try {
       return await this.model.create({
         tenantId: tId,

@@ -565,6 +565,13 @@ export interface RoomCategoryDef {
   items: string[];
 }
 
+// Checklist items that were renamed after workspaces were created. Each
+// workspace stores its own copy of the item names, so the rename has to be
+// applied to existing rooms too (see ReadinessWorkspaceService#ensure).
+export const RENAMED_ROOM_ITEMS: Record<string, string> = {
+  'RDB annual returns (last 3 years)': 'Company annual returns (last 3 years)',
+};
+
 export const DATA_ROOM_TEMPLATE: RoomCategoryDef[] = [
   {
     category: 'Corporate and Constitutional',
@@ -601,7 +608,7 @@ export const DATA_ROOM_TEMPLATE: RoomCategoryDef[] = [
     indicator: 'legal_docs',
     items: [
       'All regulatory licences (certified copies)',
-      'RDB annual returns (last 3 years)',
+      'Company annual returns (last 3 years)',
       'Material contracts summary and copies',
       'Pending or threatened litigation disclosure',
       'IP registrations and assignment agreements',
