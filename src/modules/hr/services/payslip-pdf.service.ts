@@ -53,58 +53,89 @@ export class PayslipPdfService {
       const pageWidth = doc.page.width;
       const contentWidth = pageWidth - 100;
 
-      // Brand bar — logo (if present) + company name, period on the right
-      doc.rect(0, 0, pageWidth, 86).fill(accent);
-
-      let textX = 50;
+      // Brand bar — logo on top (sized to fit, aspect kept), company
+      // name / address / tagline stacked underneath it, period on the
+      // right. The bar height follows the content so nothing overlaps.
+      const textW = contentWidth - 150;
+      let cursorY = 18;
+      let logoSpec: { imgBuffer: Buffer; y: number } | null = null;
       if (template.logoUrl) {
         try {
-          // logoUrl expected as a base64 data URL (same convention
-          // as the contract signature/stamp images built earlier
-          // this session). If malformed, skip the logo rather than
-          // fail the whole PDF.
+          // logoUrl is a base64 data URL (same convention as the contract
+          // signature/stamp images). If malformed, skip the logo rather
+          // than fail the whole PDF.
           const base64 = template.logoUrl.split(',')[1];
           if (base64) {
             const imgBuffer = Buffer.from(base64, 'base64');
-            doc.image(imgBuffer, 50, 18, { height: 50 });
-            textX = 112;
+            const opened = (doc as any).openImage(imgBuffer);
+            const maxW = 150;
+            const maxH = 40;
+            const scale = Math.min(maxW / opened.width, maxH / opened.height);
+            const drawnH = opened.height * scale;
+            // Drawn after the bar is painted (below) — remember the spot.
+            logoSpec = { imgBuffer, y: cursorY };
+            cursorY += drawnH + 8;
           }
         } catch {
           // malformed logo data — proceed without it
         }
       }
 
+      doc.font(F.bold).fontSize(15);
+      const nameH = doc.heightOfString(companyName, { width: textW });
+      doc.font(F.regular).fontSize(9);
+      const addrH = template.companyAddress
+        ? doc.heightOfString(template.companyAddress, { width: textW })
+        : 0;
+      doc.font(F.regular).fontSize(8);
+      const tagH =
+        b.showTagline && b.tagline
+          ? doc.heightOfString(b.tagline, { width: textW })
+          : 0;
+      const barH = Math.max(
+        86,
+        Math.ceil(
+          cursorY +
+            nameH +
+            (addrH ? addrH + 3 : 0) +
+            (tagH ? tagH + 3 : 0) +
+            16,
+        ),
+      );
+      doc.rect(0, 0, pageWidth, barH).fill(accent);
+
+      if (logoSpec) {
+        doc.image(logoSpec.imgBuffer, 50, logoSpec.y, { fit: [150, 40] });
+      }
+
+      const textX = 50;
+      let ty = cursorY;
       doc
         .fillColor('#ffffff')
         .font(F.bold)
         .fontSize(15)
-        .text(companyName, textX, 28, {
-          width: contentWidth - (textX - 50) - 140,
-        });
+        .text(companyName, textX, ty, { width: textW });
+      ty += nameH + 3;
       if (template.companyAddress) {
         doc
           .font(F.regular)
           .fontSize(9)
-          .fillColor('#ffffffcc')
-          .text(template.companyAddress, textX, 48, {
-            width: contentWidth - (textX - 50) - 140,
-          });
+          .fillColor('#ffffff', 0.8)
+          .text(template.companyAddress, textX, ty, { width: textW });
+        ty += addrH + 3;
       }
-
       if (b.showTagline && b.tagline) {
         doc
           .font(F.regular)
           .fontSize(8)
-          .fillColor('#ffffffcc')
-          .text(b.tagline, textX, 64, {
-            width: contentWidth - (textX - 50) - 140,
-          });
+          .fillColor('#ffffff', 0.8)
+          .text(b.tagline, textX, ty, { width: textW });
       }
 
       doc
         .font(F.regular)
         .fontSize(9)
-        .fillColor('#ffffffdd')
+        .fillColor('#ffffff', 0.9)
         .text('PAYSLIP', pageWidth - 190, 26, { width: 140, align: 'right' });
       doc
         .font(F.bold)
@@ -115,7 +146,8 @@ export class PayslipPdfService {
           align: 'right',
         });
 
-      doc.y = 110;
+      doc.fillOpacity(1);
+      doc.y = barH + 24;
 
       // Employee row
       doc

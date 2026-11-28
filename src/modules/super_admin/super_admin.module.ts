@@ -10,6 +10,8 @@ import {
   MediaUploadController,
   NewsletterCampaignAdminController,
   NewsletterSubscriberPublicController,
+  PlatformEventAdminController,
+  PlatformEventPublicController,
   PolicyTemplateAdminController,
   PolicyTemplateController,
   SuperAdminController,
@@ -24,6 +26,7 @@ import {
   NewsletterCampaignService,
   NewsletterCampaignSchedulerService,
   NewsletterSubscriberService,
+  PlatformEventService,
   PolicyTemplateService,
 } from './services';
 import {
@@ -51,6 +54,10 @@ import {
   NewsletterCampaignSchema,
   NewsletterSubscriber,
   NewsletterSubscriberSchema,
+  PlatformEvent,
+  PlatformEventSchema,
+  PlatformEventRegistration,
+  PlatformEventRegistrationSchema,
   PolicyTemplate,
   PolicyTemplateSchema,
 } from './schemas';
@@ -119,6 +126,11 @@ import { AdminUserService } from './services/admin-user.service';
         schema: NewsletterSubscriberSchema,
       },
       { name: PolicyTemplate.name, schema: PolicyTemplateSchema },
+      { name: PlatformEvent.name, schema: PlatformEventSchema },
+      {
+        name: PlatformEventRegistration.name,
+        schema: PlatformEventRegistrationSchema,
+      },
     ]),
   ],
   controllers: [
@@ -138,6 +150,8 @@ import { AdminUserService } from './services/admin-user.service';
     ReactivationController,
     DemoRequestAdminController,
     DemoRequestPublicController,
+    PlatformEventAdminController,
+    PlatformEventPublicController,
   ],
   providers: [
     SuperAdminService,
@@ -152,6 +166,7 @@ import { AdminUserService } from './services/admin-user.service';
     NewsletterCampaignService,
     NewsletterCampaignSchedulerService,
     NewsletterSubscriberService,
+    PlatformEventService,
     PolicyTemplateService,
   ],
   exports: [

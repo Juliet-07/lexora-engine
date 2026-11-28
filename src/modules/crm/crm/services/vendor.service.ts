@@ -8,6 +8,11 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
+  Bill,
+  BillDocument,
+  BillStatus,
+} from '../../finance/schemas/purchases.schema';
+import {
   Vendor,
   VendorDocument,
   VendorStatus,
@@ -50,8 +55,58 @@ export class VendorService {
     @InjectModel(Vendor.name) private readonly model: Model<VendorDocument>,
     @InjectModel(Employee.name)
     private readonly employeeModel: Model<EmployeeDocument>,
+    @InjectModel(Bill.name) private readonly billModel: Model<BillDocument>,
     private readonly eventEmitter: EventEmitter2,
   ) {}
+
+  // ── Spend, sourced from Finance ─────────────────────────────
+  // A vendor's spend is what has actually been PAID to it: every
+  // bill with this vendorId in status Paid (a bill raised from a
+  // purchase order carries both the vendor and the poId, so a PO
+  // that was billed and paid lands here automatically). Grouped by
+  // the month of payment. Manually recorded months are kept only
+  // for months that have no paid bill, so nothing is counted twice.
+  // Always an array — older vendor documents have no `spend` field.
+  private async withFinanceSpend<T extends { _id: any; spend?: any[] }>(
+    tenantId: string,
+    vendors: T[],
+  ): Promise<
+    (T & { spend: { month: string; amount: number; source: string }[] })[]
+  > {
+    if (!vendors.length) return [];
+    const paid = await this.billModel
+      .find({
+        tenantId: new Types.ObjectId(tenantId),
+        vendorId: { $in: vendors.map((v) => v._id) },
+        status: BillStatus.PAID,
+      })
+      .select('vendorId amount paidAt updatedAt')
+      .lean();
+    const byVendor = new Map<string, Map<string, number>>();
+    for (const b of paid) {
+      const when = new Date((b as any).paidAt ?? (b as any).updatedAt);
+      const month = `${when.getUTCFullYear()}-${String(when.getUTCMonth() + 1).padStart(2, '0')}`;
+      const key = String(b.vendorId);
+      const m = byVendor.get(key) ?? new Map<string, number>();
+      m.set(month, (m.get(month) ?? 0) + (b.amount ?? 0));
+      byVendor.set(key, m);
+    }
+    return vendors.map((v) => {
+      const billed = byVendor.get(String(v._id)) ?? new Map<string, number>();
+      const spend = [...billed.entries()].map(([month, amount]) => ({
+        month,
+        amount,
+        source: 'bills',
+      }));
+      for (const e of v.spend ?? []) {
+        if (!billed.has(e.month)) {
+          spend.push({ month: e.month, amount: e.amount, source: 'manual' });
+        }
+      }
+      spend.sort((a, b) => a.month.localeCompare(b.month));
+      return { ...v, spend };
+    });
+  }
 
   private async getRawDoc(tenantId: string, id: string) {
     const doc = await this.model.findOne({
@@ -71,10 +126,11 @@ export class VendorService {
   // ═══════════════════════════════════════════════════════════
 
   async getAll(tenantId: string) {
-    return this.model
+    const vendors = await this.model
       .find({ tenantId: new Types.ObjectId(tenantId) })
       .sort({ createdAt: -1 })
       .lean();
+    return this.withFinanceSpend(tenantId, vendors);
   }
 
   async getById(tenantId: string, id: string) {
@@ -82,7 +138,8 @@ export class VendorService {
       .findOne({ _id: id, tenantId: new Types.ObjectId(tenantId) })
       .lean();
     if (!v) throw new NotFoundException('Vendor not found');
-    return v;
+    const [withSpend] = await this.withFinanceSpend(tenantId, [v]);
+    return withSpend;
   }
 
   async create(tenantId: string, dto: CreateVendorDto) {

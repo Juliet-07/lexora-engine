@@ -9,6 +9,7 @@ export * from './knowledge-base.controller';
 export * from './media-upload.controller';
 export * from './newsletter-campaign-admin.controller';
 export * from './newsletter-subscriber-public.controller';
+export * from './platform-event.controller';
 export * from './policy-template-admin.controller';
 export * from './policy-template.controller';
 export * from './reactivation.controller';

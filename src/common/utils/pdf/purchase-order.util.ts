@@ -92,11 +92,15 @@ export function buildPurchaseOrderPdf(
         const base64 = data.logoDataUrl.split(',')[1];
         if (base64) {
           const imgBuffer = Buffer.from(base64, 'base64');
+          // Advance by the logo's real rendered height (not a fixed 60)
+          // so a tall logo never runs into the metadata below it.
+          const opened = (doc as any).openImage(imgBuffer);
+          const logoH = Math.min(70, (opened.height * 90) / opened.width);
           doc.image(imgBuffer, pageWidth - 50 - 90, rightY, {
-            width: 90,
+            fit: [90, 70],
             align: 'right',
           });
-          rightY += 60;
+          rightY += logoH + 12;
         }
       } catch {
         // malformed logo data — fall through without it
@@ -144,7 +148,11 @@ export function buildPurchaseOrderPdf(
         .fontSize(9)
         .fillColor(INK)
         .text(value, rightColX, y + 12, { width: rightColW, align: 'right' });
-      return y + 30;
+      // Advance by the value's real wrapped height — a long Reference
+      // (the PO's notes) spans several lines and used to be overprinted
+      // by the company block that follows.
+      const valueH = doc.heightOfString(value, { width: rightColW });
+      return y + 12 + valueH + 8;
     };
     rightY = metaRow(
       'Purchase Order Date',

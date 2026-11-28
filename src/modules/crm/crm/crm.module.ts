@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { Bill, BillSchema } from '../finance/schemas/purchases.schema';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
   Lead,
@@ -56,6 +57,9 @@ import {
       { name: SlaProfile.name, schema: SlaProfileSchema },
       { name: Vendor.name, schema: VendorSchema },
       { name: Employee.name, schema: EmployeeSchema },
+      // Read-only here: the vendor Spend tab is derived from the
+      // tenant's real paid bills (see VendorService#withFinanceSpend).
+      { name: Bill.name, schema: BillSchema },
     ]),
     TenantModule,
   ],

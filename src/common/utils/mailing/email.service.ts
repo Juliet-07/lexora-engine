@@ -294,6 +294,10 @@ import {
   demoRequestThankYouTemplate,
 } from './templates/demo-request-thank-you.template';
 import {
+  PlatformEventRegistrationEmailData,
+  platformEventRegistrationTemplate,
+} from './templates/platform-event-registration.template';
+import {
   DemoRequestScheduledEmailData,
   demoRequestScheduledTemplate,
 } from './templates/demo-request-scheduled.template';
@@ -1346,6 +1350,18 @@ export class EmailService {
     data: DemoRequestThankYouEmailData,
   ): Promise<void> {
     const { subject, html } = demoRequestThankYouTemplate(data);
+    await this.transporter.sendMail({
+      from: `"${process.env.FIRM_NAME || 'Lexora'}" <${process.env.SMTP_FROM}>`,
+      to: data.to,
+      subject,
+      html,
+    });
+  }
+
+  async sendPlatformEventRegistration(
+    data: PlatformEventRegistrationEmailData,
+  ): Promise<void> {
+    const { subject, html } = platformEventRegistrationTemplate(data);
     await this.transporter.sendMail({
       from: `"${process.env.FIRM_NAME || 'Lexora'}" <${process.env.SMTP_FROM}>`,
       to: data.to,

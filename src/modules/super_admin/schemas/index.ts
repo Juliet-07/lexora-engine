@@ -6,6 +6,7 @@ export * from './knowledge-entry.schema';
 export * from './module.schema';
 export * from './newsletter-campaign.schema';
 export * from './newsletter-subscriber.schema';
+export * from './platform-event.schema';
 export * from './policy-template.schema';
 export * from './subscription.schema';
 export * from './risk.schema';

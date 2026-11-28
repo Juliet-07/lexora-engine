@@ -7,6 +7,7 @@ export * from './knowledge-base.service';
 export * from './newsletter-campaign.service';
 export * from './newsletter-campaign-scheduler.service';
 export * from './newsletter-subscriber.service';
+export * from './platform-event.service';
 export * from './policy-template.service';
 export * from './subscription-expiry.service';
 export * from './super_admin.service';
