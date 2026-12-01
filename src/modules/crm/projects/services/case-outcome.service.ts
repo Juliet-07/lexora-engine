@@ -203,6 +203,34 @@ const money = (n: number, cur: string): string => `${cur} ${fmtN(n)}`;
 const first = (label: string): string => label.split(',')[0];
 const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 
+/** Sentence-ready text: trimmed, with any trailing full stop removed. */
+const bare = (s: string): string => (s ?? '').trim().replace(/[.\s]+$/, '');
+
+/** "10" or "10%" typed into the interest box reads as "10% per annum". */
+const interestText = (s: string): string => {
+  const t = bare(s);
+  const m = t.match(/^(\d+(?:\.\d+)?)\s*%?$/);
+  return m ? `${m[1]}% per annum` : t;
+};
+
+/** The costs clause as a full sentence rather than "Costs: each party bears own". */
+const costsClause = (costs: string, amount: unknown, cur: string): string => {
+  switch (costs) {
+    case 'Agreed amount':
+      return `Costs are agreed at ${money(amount as any, cur)}.`;
+    case 'Each party bears own':
+      return 'Each party bears its own costs.';
+    case 'Paid by respondent':
+      return 'The respondent pays the costs of the proceedings.';
+    case 'Shared equally':
+      return 'The costs of the proceedings are shared equally between the parties.';
+    case 'Defendant pays, as taxed':
+      return 'The defendant pays the costs, as taxed.';
+    default:
+      return `Costs: ${lower(costs)}.`;
+  }
+};
+
 interface Payment {
   dueOn: string;
   amount: number;
@@ -1595,11 +1623,10 @@ export class CaseOutcomeService {
           ? `The amount is payable in ${ps.length} instalments as set out in the schedule below.`
           : 'The amount is payable in a single payment as set out below.',
       ];
-      if (f.interest) body.push(`Interest on late payment: ${f.interest}.`);
-      if (isOrder ? f.onDefault : f.defaultConsequence)
-        body.push(
-          `On default: ${isOrder ? f.onDefault : f.defaultConsequence}.`,
-        );
+      if (bare(f.interest))
+        body.push(`Interest on late payment: ${interestText(f.interest)}.`);
+      const onDefault = bare(isOrder ? f.onDefault : f.defaultConsequence);
+      if (onDefault) body.push(`On default: ${onDefault}.`);
       clauses.push({ heading: 'Payment', body });
     }
     if (f.nonMonetary)
@@ -1629,11 +1656,7 @@ export class CaseOutcomeService {
       clauses.push({ heading: 'Scope and protections', body: protections });
     clauses.push({
       heading: 'Costs',
-      body: [
-        f.costs === 'Agreed amount'
-          ? `Costs are agreed at ${money(f.costsAmount, cur)}.`
-          : `Costs: ${lower(f.costs)}.`,
-      ],
+      body: [costsClause(f.costs, f.costsAmount, cur)],
     });
     if (!isOrder && c.governingLaw) {
       clauses.push({
@@ -1933,7 +1956,12 @@ export class CaseOutcomeService {
         });
       }
     }
-    return { text, emailsSent, emailsFailed, outcome: await this.presentFull(o, c) };
+    return {
+      text,
+      emailsSent,
+      emailsFailed,
+      outcome: await this.presentFull(o, c),
+    };
   }
 
   // ═══════════════════════════════════════════════════════════

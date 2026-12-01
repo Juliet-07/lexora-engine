@@ -91,6 +91,7 @@ export class CaseOutcomePdfService {
 
   private heading(doc: PDFKit.PDFDocument, text: string) {
     this.ensure(doc, 60);
+    doc.x = 50;
     doc.moveDown(0.8);
     doc
       .fontSize(10)
@@ -125,6 +126,7 @@ export class CaseOutcomePdfService {
       .strokeColor(RULE)
       .lineWidth(0.5)
       .stroke();
+    doc.x = 50;
     doc.y += 6;
   }
 
@@ -157,6 +159,9 @@ export class CaseOutcomePdfService {
         .stroke();
       y += 5;
     });
+    // text(..., x, y) leaves the cursor on the last column; without this
+    // everything after a table is drawn in that narrow right-hand strip.
+    doc.x = 50;
     doc.y = y + 2;
   }
 
@@ -237,6 +242,7 @@ export class CaseOutcomePdfService {
 
     d.clauses.forEach((c, i) => {
       this.ensure(doc, 70);
+      doc.x = 50;
       doc.moveDown(0.8);
       doc
         .fontSize(10.5)
