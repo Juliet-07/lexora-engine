@@ -11,7 +11,7 @@ import { User, UserDocument } from 'src/modules/auth/schemas';
 import { ProposeChangeDto } from '../dtos/deal.dto';
 import {
   describeLineChange,
-  replaceLineInHtml,
+  applyLineChangeToHtml,
 } from 'src/common/utils/contract-tracked-changes.util';
 import { htmlToParagraphs } from 'src/common/utils/html-to-paragraphs.util';
 import { dealContractExecuted } from './deal-variation.service';
@@ -132,15 +132,16 @@ export class DealChangeService {
         'That line has been edited since the change was proposed, so it cannot be applied. Reject it and propose it again.',
       );
     }
-    const body = replaceLineInHtml(
+    const body = applyLineChangeToHtml(
       section.body ?? '',
+      change.lineIndex,
       change.before,
       change.after,
       change.addedLines ?? [],
     );
     if (body === null) {
       throw new ConflictException(
-        'This change cannot be applied automatically because the line is split by formatting. Reject it and make the edit on the Edit tab.',
+        'This change could not be applied because the line no longer matches the wording it was proposed against. Reject it and propose it again.',
       );
     }
     if (section.draftBody == null) section.draftBody = section.body;
