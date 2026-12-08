@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { User, UserDocument } from '../schemas';
+import { SubscriptionAccessService } from '../services/subscription-access.service';
 import { AccountStatus } from '../../../common/interfaces/user-role.enum';
 
 export interface JwtPayload {
@@ -21,36 +22,36 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     configService: ConfigService,
 
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
+    private readonly subscriptionAccess: SubscriptionAccessService,
   ) {
-    const secret = configService.get<string>('jwt.secret');
-    console.log(
-      '🔑 JWT secret resolved:',
-      secret ? `${secret.slice(0, 6)}...` : 'UNDEFINED ❌',
-    );
-
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: configService.get<string>('jwt.secret'),
     });
-    // Temporarily add to JwtStrategy constructor
-    console.log('JWT Secret:', configService.get<string>('jwt.secret'));
   }
 
   async validate(payload: JwtPayload): Promise<JwtPayload> {
-    console.log('🔑 JWT validate called, payload:', payload);
-
     const user = await this.userModel
       .findById(payload.sub)
       .select('status userType')
       .lean();
 
-    console.log('👤 User found:', user);
-
     if (!user) throw new UnauthorizedException('User not found');
     if (user.status !== AccountStatus.ACTIVE) {
       throw new UnauthorizedException('Account is not active');
     }
+
+    // The tenant's trial / subscription must still be running. Checked on
+    // every request (not only at login) so a session that is already open is
+    // cut off the moment the end date passes. Super admin is exempt.
+    await this.subscriptionAccess.assertAccess(
+      this.subscriptionAccess.resolveTenantId({
+        sub: payload.sub,
+        userType: user.userType,
+        tenantId: payload.tenantId,
+      }),
+    );
 
     // Return the full payload — attached to request.user
     return payload;

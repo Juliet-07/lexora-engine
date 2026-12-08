@@ -67,3 +67,93 @@ export function subscriptionExpiry(
   );
   return { expiresAt, daysLeft, stage: expiryStage(daysLeft), isTrial };
 }
+
+// ─────────────────────────────────────────────────────────────
+// Access decision — the single rule for "may this tenant be in the
+// app right now?". Used at login, on every authenticated request and
+// by the nightly deactivation job, so they can never disagree.
+// ─────────────────────────────────────────────────────────────
+
+export interface SubscriptionAccess {
+  allowed: boolean;
+  /** Why access is blocked (undefined while allowed). */
+  reason?: 'trial_ended' | 'subscription_ended';
+  /**
+   * While allowed: the instant access ends (null = no end date, never
+   * lapses by date). Lets callers cache the decision safely.
+   */
+  validUntil: Date | null;
+}
+
+export const TRIAL_ENDED_MESSAGE =
+  'Your free trial has ended. Please upgrade your plan to regain access.';
+export const SUBSCRIPTION_ENDED_MESSAGE =
+  'Your subscription has ended. Please renew your plan to regain access.';
+
+/** The date a trial/active subscription runs out, or null if it has none. */
+export function subscriptionEndDate(
+  sub:
+    | {
+        status?: string | null;
+        currentPeriodEnd?: Date | string | null;
+        trialEndsAt?: Date | string | null;
+      }
+    | null
+    | undefined,
+): Date | null {
+  if (!sub) return null;
+  const end =
+    sub.status === 'trial'
+      ? (sub.trialEndsAt ?? sub.currentPeriodEnd)
+      : sub.currentPeriodEnd;
+  return end ? new Date(end) : null;
+}
+
+/**
+ * Decide whether a tenant's subscription still grants access.
+ *
+ *  - no subscription record  → allowed (never lock out a legacy tenant by guess)
+ *  - status `expired`        → blocked, whatever the dates say
+ *  - status `trial`/`active` → blocked once its end date has passed
+ *  - anything else           → allowed (cancelled/suspended are handled by the
+ *                              super admin through account status)
+ */
+export function subscriptionAccess(
+  sub:
+    | {
+        status?: string | null;
+        currentPeriodEnd?: Date | string | null;
+        trialEndsAt?: Date | string | null;
+      }
+    | null
+    | undefined,
+  now: Date = new Date(),
+): SubscriptionAccess {
+  if (!sub) return { allowed: true, validUntil: null };
+
+  const wasTrial =
+    sub.status === 'trial' || (sub.status === 'expired' && !!sub.trialEndsAt);
+
+  if (sub.status === 'expired') {
+    return {
+      allowed: false,
+      reason: wasTrial ? 'trial_ended' : 'subscription_ended',
+      validUntil: null,
+    };
+  }
+
+  if (sub.status !== 'trial' && sub.status !== 'active') {
+    return { allowed: true, validUntil: null };
+  }
+
+  const end = subscriptionEndDate(sub);
+  if (!end) return { allowed: true, validUntil: null };
+  if (end.getTime() <= now.getTime()) {
+    return {
+      allowed: false,
+      reason: sub.status === 'trial' ? 'trial_ended' : 'subscription_ended',
+      validUntil: null,
+    };
+  }
+  return { allowed: true, validUntil: end };
+}

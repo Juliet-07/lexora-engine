@@ -14,7 +14,7 @@ import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { unlink } from 'fs/promises';
 import { basename, join } from 'path';
-import { User, UserDocument, Session, SessionDocument } from './schemas';
+import { User, UserDocument, Session, SessionDocument } from '../schemas';
 import {
   RegisterDto,
   LoginDto,
@@ -22,8 +22,8 @@ import {
   UpdateProfileDto,
   ForgotPasswordDto,
   ResetPasswordDto,
-} from './dto/auth.dto';
-import { JwtPayload } from './strategies/jwt.strategy';
+} from '../dto/auth.dto';
+import { JwtPayload } from '../strategies/jwt.strategy';
 import {
   AccountStatus,
   PlatformModuleKey,
@@ -34,9 +34,9 @@ import {
 import {
   ClientProfileDocument,
   ClientProfileRecord,
-} from '../tenant/schemas/client-profile.schema';
-import { Employee, EmployeeDocument, EmploymentStatus } from '../hr/schemas';
-import { EmailService } from '../../common/utils/mailing/email.service';
+} from '../../tenant/schemas/client-profile.schema';
+import { Employee, EmployeeDocument, EmploymentStatus } from '../../hr/schemas';
+import { EmailService } from '../../../common/utils/mailing/email.service';
 
 @Injectable()
 export class AuthService {

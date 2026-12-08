@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -14,10 +14,13 @@ import {
   SubscriptionStatus,
   UserType,
 } from '../../../common/interfaces/user-role.enum';
-import { EXPIRY_WARNING_DAYS } from '../../../common/utils/subscription-expiry.util';
+import {
+  EXPIRY_WARNING_DAYS,
+  subscriptionAccess,
+} from '../../../common/utils/subscription-expiry.util';
 
 @Injectable()
-export class SubscriptionExpiryService {
+export class SubscriptionExpiryService implements OnApplicationBootstrap {
   private readonly logger = new Logger(SubscriptionExpiryService.name);
 
   constructor(
@@ -70,32 +73,56 @@ export class SubscriptionExpiryService {
   }
 
   // ═══════════════════════════════════════════════════════════
-  // DEACTIVATION — runs daily at 8:30am UTC
-  // Deactivates subscriptions that expired yesterday or earlier
+  // DEACTIVATION — runs every hour, and once at start-up
+  //
+  // Login and every API request already refuse an expired tenant in real
+  // time (SubscriptionAccessService). This job is the formal follow-up: it
+  // flips the subscription to EXPIRED, deactivates the tenant and its users,
+  // and emails the reactivation link. It used to run once a day at 08:30 UTC,
+  // so a missed run (server down, restart, error) left an expired tenant
+  // untouched until the next day; hourly + a start-up catch-up closes that.
   // ═══════════════════════════════════════════════════════════
 
-  @Cron('30 8 * * *', { name: 'subscription-deactivation' })
+  /** Catch up straight away after a deploy/restart instead of waiting for the next tick. */
+  async onApplicationBootstrap() {
+    // Deliberately not awaited: never delay the app coming up.
+    this.deactivateExpiredSubscriptions().catch((err) =>
+      this.logger.error(`Start-up deactivation failed: ${err.message}`),
+    );
+  }
+
+  @Cron('0 * * * *', { name: 'subscription-deactivation' })
   async deactivateExpiredSubscriptions() {
     this.logger.log('Running subscription deactivation job...');
 
     const now = new Date();
 
-    // Find all active/trial subscriptions where period has ended
-    const expired = await this.subscriptionModel
+    // Active/trial subscriptions whose end date has passed. A trial ends at
+    // trialEndsAt (what the dashboard counts down to), a paid period at
+    // currentPeriodEnd — the same rule the login check uses.
+    const candidates = await this.subscriptionModel
       .find({
-        currentPeriodEnd: { $lt: now },
         status: {
           $in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIAL],
         },
+        $or: [
+          { currentPeriodEnd: { $lt: now } },
+          { status: SubscriptionStatus.TRIAL, trialEndsAt: { $lt: now } },
+        ],
       })
       .lean();
 
+    const expired = candidates.filter(
+      (sub) => !subscriptionAccess(sub as any, now).allowed,
+    );
+
+    let done = 0;
     for (const sub of expired) {
-      await this.deactivateTenant(sub);
+      if (await this.deactivateTenant(sub)) done++;
     }
 
     this.logger.log(
-      `Deactivation: ${expired.length} subscription(s) expired and deactivated`,
+      `Deactivation: ${done}/${expired.length} expired subscription(s) deactivated`,
     );
   }
 
@@ -135,14 +162,23 @@ export class SubscriptionExpiryService {
   // PRIVATE: Deactivate an expired tenant
   // ═══════════════════════════════════════════════════════════
 
-  private async deactivateTenant(sub: any) {
+  private async deactivateTenant(sub: any): Promise<boolean> {
     try {
       const tenantId = sub.tenantId;
 
-      // 1. Mark subscription as expired
-      await this.subscriptionModel.findByIdAndUpdate(sub._id, {
-        status: SubscriptionStatus.EXPIRED,
-      });
+      // 1. Mark subscription as expired. Atomic claim: if another run (or
+      // another server process) got here first, do nothing — so the tenant
+      // is never emailed twice.
+      const claimed = await this.subscriptionModel.findOneAndUpdate(
+        {
+          _id: sub._id,
+          status: {
+            $in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIAL],
+          },
+        },
+        { status: SubscriptionStatus.EXPIRED },
+      );
+      if (!claimed) return false;
 
       // 2. Deactivate the tenant user account
       await this.userModel.findByIdAndUpdate(tenantId, {
@@ -186,10 +222,12 @@ export class SubscriptionExpiryService {
       }
 
       this.logger.log(`Deactivated tenant ${tenantId} (subscription expired)`);
+      return true;
     } catch (err) {
       this.logger.error(
         `Failed to deactivate tenant ${sub.tenantId}: ${err.message}`,
       );
+      return false;
     }
   }
 
@@ -264,6 +302,25 @@ export class SubscriptionExpiryService {
       message:
         'If that email is registered and locked out, a reactivation link has been sent.',
     };
+
+    // A tenant whose period has just ended is refused at login immediately,
+    // but the hourly job may not have deactivated them yet. Do it now, so
+    // "send me a reactivation link" works straight away (this also emails the
+    // link).
+    const lapsed = await this.userModel.findOne({
+      email: email.toLowerCase(),
+      userType: UserType.TENANT,
+      status: AccountStatus.ACTIVE,
+    });
+    if (lapsed) {
+      const lapsedSub = await this.subscriptionModel
+        .findOne({ tenantId: lapsed._id })
+        .lean();
+      if (lapsedSub && !subscriptionAccess(lapsedSub as any).allowed) {
+        await this.deactivateTenant(lapsedSub);
+        return genericResponse;
+      }
+    }
 
     const tenant = await this.userModel.findOne({
       email: email.toLowerCase(),
