@@ -52,6 +52,7 @@ import {
   UserType,
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 // One multer setup per feature: tenant-scoped folder, UUID file names,
 // served back through the shared /uploads static route.
@@ -67,7 +68,7 @@ const uploadOf = (folder: string, types: RegExp, maxMb: number) =>
       filename: (_req, file, cb) =>
         cb(null, `${uuidv4()}${extname(file.originalname)}`),
     }),
-    limits: { fileSize: maxMb * 1024 * 1024 },
+    limits: { fileSize: MAX_UPLOAD_BYTES },
     fileFilter: (_req: any, file: Express.Multer.File, cb: any) =>
       types.test(extname(file.originalname).toLowerCase())
         ? cb(null, true)

@@ -41,6 +41,7 @@ import {
   UserType,
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 // Slides, handouts and reports shared after an event. Kept per tenant
 // under uploads/events and returned as an absolute URL.
@@ -63,7 +64,7 @@ const EVENT_DOC_TYPES: Record<string, string> = {
 };
 const eventDocConfig = {
   storage: memoryStorage(),
-  limits: { fileSize: 30 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_BYTES },
   fileFilter: (_req: any, file: Express.Multer.File, cb: any) =>
     EVENT_DOC_TYPES[file.mimetype]
       ? cb(null, true)

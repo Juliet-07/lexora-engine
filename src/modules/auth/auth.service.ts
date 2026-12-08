@@ -12,6 +12,8 @@ import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
+import { unlink } from 'fs/promises';
+import { basename, join } from 'path';
 import { User, UserDocument, Session, SessionDocument } from './schemas';
 import {
   RegisterDto,
@@ -273,6 +275,55 @@ export class AuthService {
 
     if (!user) throw new NotFoundException('User not found');
     return user;
+  }
+
+  // ── Profile picture ───────────────────────────────────────
+  // Stored on the user account (so every user type has one) and mirrored to
+  // the employee record, which is what the HR screens read.
+
+  private async deleteAvatarFile(url?: string | null) {
+    if (!url || !url.startsWith('/uploads/avatars/')) return;
+    try {
+      await unlink(join(process.cwd(), 'uploads', 'avatars', basename(url)));
+    } catch {
+      // Already gone — nothing to clean up.
+    }
+  }
+
+  async setAvatar(
+    userId: string,
+    file: Express.Multer.File,
+  ): Promise<{ avatarUrl: string }> {
+    if (!file) throw new BadRequestException('No picture uploaded.');
+    const user = await this.userModel.findById(userId).select('avatarUrl');
+    if (!user) {
+      await this.deleteAvatarFile(`/uploads/avatars/${file.filename}`);
+      throw new NotFoundException('User not found');
+    }
+    const previous = user.avatarUrl;
+    const avatarUrl = `/uploads/avatars/${file.filename}`;
+    await this.userModel.updateOne({ _id: user._id }, { $set: { avatarUrl } });
+    await this.employeeModel.updateOne(
+      { userId: user._id },
+      { $set: { avatarUrl } },
+    );
+    await this.deleteAvatarFile(previous);
+    return { avatarUrl };
+  }
+
+  async removeAvatar(userId: string): Promise<{ avatarUrl: null }> {
+    const user = await this.userModel.findById(userId).select('avatarUrl');
+    if (!user) throw new NotFoundException('User not found');
+    await this.userModel.updateOne(
+      { _id: user._id },
+      { $set: { avatarUrl: null } },
+    );
+    await this.employeeModel.updateOne(
+      { userId: user._id },
+      { $set: { avatarUrl: null } },
+    );
+    await this.deleteAvatarFile(user.avatarUrl);
+    return { avatarUrl: null };
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {

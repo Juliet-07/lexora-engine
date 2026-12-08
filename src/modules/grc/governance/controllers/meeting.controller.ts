@@ -64,6 +64,7 @@ import {
   Employee,
   EmployeeDocument,
 } from 'src/modules/hr/schemas/employee.schema';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const boardPackStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -186,7 +187,7 @@ export class MeetingController {
     FileInterceptor('file', {
       storage: boardPackStorage,
       fileFilter: boardPackFileFilter,
-      limits: { fileSize: 25 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -288,7 +289,7 @@ export class MeetingController {
     FileInterceptor('file', {
       storage: boardPackStorage,
       fileFilter: boardPackFileFilter,
-      limits: { fileSize: 25 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -332,7 +333,7 @@ export class MeetingController {
     FileInterceptor('file', {
       storage: boardPackStorage,
       fileFilter: boardPackFileFilter,
-      limits: { fileSize: 25 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

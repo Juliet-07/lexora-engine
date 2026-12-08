@@ -50,6 +50,7 @@ import {
   UserType,
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 // Same real disk-storage convention used across the app's other
 // upload features — /uploads/{feature}/ with a UUID filename, served
@@ -179,7 +180,7 @@ export class TaxObligationController {
       {
         storage: taxFilingStorage,
         fileFilter: taxFilingFileFilter,
-        limits: { fileSize: 25 * 1024 * 1024 },
+        limits: { fileSize: MAX_UPLOAD_BYTES },
       },
     ),
   )
@@ -382,7 +383,7 @@ export class EbmController {
     FileInterceptor('file', {
       storage: ebmReceiptStorage,
       fileFilter: ebmReceiptFileFilter,
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

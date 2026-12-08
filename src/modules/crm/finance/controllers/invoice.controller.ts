@@ -52,6 +52,7 @@ import {
   UserType,
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 @ApiTags('CRM — Finance — Invoicing')
 @ApiBearerAuth()
@@ -379,7 +380,7 @@ export class ClientInvoiceController {
     FileInterceptor('proofOfPayment', {
       storage: proofOfPaymentStorage,
       fileFilter: proofOfPaymentFileFilter,
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

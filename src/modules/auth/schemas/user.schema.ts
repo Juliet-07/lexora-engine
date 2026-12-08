@@ -97,6 +97,10 @@ export class User {
   @Prop({ type: [String], default: [] })
   roles: string[];
 
+  // Profile picture: a /uploads/avatars/... path, null when none is set.
+  @Prop({ default: null })
+  avatarUrl: string | null;
+
   @Prop({ enum: AccountStatus, default: AccountStatus.PENDING })
   status: AccountStatus;
 

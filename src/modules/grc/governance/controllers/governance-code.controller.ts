@@ -29,6 +29,7 @@ import {
   UserType,
   PlatformModuleKey,
 } from 'src/common/interfaces/user-role.enum';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const codeDocStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -105,7 +106,7 @@ export class GovernanceCodeController {
     FileInterceptor('file', {
       storage: codeDocStorage,
       fileFilter: codeDocFileFilter,
-      limits: { fileSize: 25 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

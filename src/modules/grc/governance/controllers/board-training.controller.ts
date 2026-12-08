@@ -36,6 +36,7 @@ import {
   UserType,
   PlatformModuleKey,
 } from 'src/common/interfaces/user-role.enum';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const trainingResourceStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -91,7 +92,7 @@ export class BoardOnboardingTrainingModuleController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: trainingResourceStorage,
-      limits: { fileSize: 50 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   create(
@@ -108,7 +109,7 @@ export class BoardOnboardingTrainingModuleController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: trainingResourceStorage,
-      limits: { fileSize: 50 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   update(
@@ -152,7 +153,7 @@ export class BoardTrainingController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: trainingMaterialStorage,
-      limits: { fileSize: 50 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   create(
@@ -169,7 +170,7 @@ export class BoardTrainingController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: trainingMaterialStorage,
-      limits: { fileSize: 50 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   update(

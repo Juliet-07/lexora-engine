@@ -49,6 +49,7 @@ import {
   UserType,
 } from '../../../common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const noticeAttachmentStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -150,7 +151,7 @@ export class NoticeTenantController {
     FileInterceptor('file', {
       storage: noticeAttachmentStorage,
       fileFilter: noticeAttachmentFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

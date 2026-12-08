@@ -47,6 +47,7 @@ import {
   UserType,
   PlatformModuleKey,
 } from 'src/common/interfaces/user-role.enum';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const ALLOWED = [
   'application/pdf',
@@ -83,12 +84,12 @@ const storageIn = (...segments: string[]) =>
 const privateDocUpload = FileInterceptor('file', {
   storage: storageIn(),
   fileFilter,
-  limits: { fileSize: 25 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_BYTES },
 });
 const convertibleDocUpload = FileInterceptor('file', {
   storage: storageIn('grc', 'convertibles'),
   fileFilter,
-  limits: { fileSize: 25 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_BYTES },
 });
 
 const clientIp = (req: Request) =>

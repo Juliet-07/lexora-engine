@@ -37,6 +37,7 @@ import {
   UserType,
   PlatformModuleKey,
 } from 'src/common/interfaces/user-role.enum';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const makeEvidenceStorage = (subfolder: string) =>
   diskStorage({
@@ -127,7 +128,7 @@ export class ControlController {
   @UseInterceptors(
     FilesInterceptor('files', 10, {
       storage: testEvidenceStorage,
-      limits: { fileSize: 25 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -205,7 +206,7 @@ export class ControlController {
   @UseInterceptors(
     FilesInterceptor('files', 10, {
       storage: deficiencyEvidenceStorage,
-      limits: { fileSize: 25 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

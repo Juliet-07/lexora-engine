@@ -70,6 +70,7 @@ import { UserTypes, CurrentUser } from '../../../common/decorators/index';
 import { UserType } from '../../../common/interfaces/user-role.enum';
 import { User, UserDocument } from '../../auth/schemas/user.schema';
 import { resolveBusinessName } from '../../../common/utils/resolve-business-name.util';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const certificateOfServiceStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -293,7 +294,7 @@ export class OffboardingController {
     FileInterceptor('file', {
       storage: certificateOfServiceStorage,
       fileFilter: certificateOfServiceFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -498,7 +499,7 @@ export class OffboardingController {
     FileInterceptor('file', {
       storage: noticeFileStorage,
       fileFilter: certificateOfServiceFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -563,7 +564,7 @@ export class OffboardingController {
     FileInterceptor('file', {
       storage: appealFileStorage,
       fileFilter: certificateOfServiceFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

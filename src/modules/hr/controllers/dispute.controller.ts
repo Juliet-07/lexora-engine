@@ -45,6 +45,7 @@ import { extname, join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const disputeDocumentStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -351,7 +352,7 @@ export class DisputeTenantController {
     FileInterceptor('file', {
       storage: disputeDocumentStorage,
       fileFilter: disputeDocumentFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

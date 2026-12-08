@@ -53,6 +53,7 @@ import {
   UserType,
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 // Supporting evidence for trust movements — wire confirmations, bank
 // statement extracts, bills, engagement letters. Stored per tenant,
@@ -76,7 +77,7 @@ const TRUST_DOC_TYPES = [
 ];
 const trustDocInterceptor = FilesInterceptor('documents', 8, {
   storage: trustDocStorage,
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_BYTES },
   fileFilter: (_req: any, file: Express.Multer.File, cb: any) =>
     TRUST_DOC_TYPES.includes(file.mimetype)
       ? cb(null, true)

@@ -33,6 +33,7 @@ import {
 } from '../dtos';
 import { UserTypes, CurrentUser } from '../../../common/decorators/index';
 import { UserType } from '../../../common/interfaces/user-role.enum';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 // ── Multer storage — uploads/employee/onboarding/ ──────────────
 // Mirrors the existing uploads/engagement and uploads/onboarding
@@ -86,7 +87,7 @@ export class HrOnboardingController {
     FileInterceptor('file', {
       storage: onboardingStorage,
       fileFilter: pdfFileFilter,
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -128,7 +129,7 @@ export class HrOnboardingController {
     FileInterceptor('file', {
       storage: onboardingStorage,
       fileFilter: pdfFileFilter,
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

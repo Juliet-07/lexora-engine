@@ -58,6 +58,7 @@ import { User, UserDocument } from 'src/modules/auth/schemas';
 import { Model } from 'mongoose';
 import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util';
 import type { Response } from 'express';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 @ApiTags('Deal Intelligence')
 @ApiBearerAuth()
@@ -378,7 +379,7 @@ export class ReadinessWorkspaceController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: roomStorage,
-      limits: { fileSize: 50 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

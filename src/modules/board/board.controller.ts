@@ -70,6 +70,7 @@ import {
   BoardNotificationService,
 } from './services';
 import { SendBoardMessageDto, UpdateMyBoardProfileDto } from './dtos/index.dto';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const trainingProofStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -363,7 +364,7 @@ export class BoardPortalController {
     FileInterceptor('file', {
       storage: boardExpenseReceiptStorage,
       fileFilter: boardExpenseReceiptFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -825,7 +826,7 @@ export class BoardPortalController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: trainingProofStorage,
-      limits: { fileSize: 25 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   async completeTraining(

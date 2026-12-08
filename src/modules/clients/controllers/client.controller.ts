@@ -38,6 +38,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { IsOptional, IsString, MinLength } from 'class-validator';
 import { CurrentUser, UserTypes } from 'src/common/decorators';
 import { UserType } from 'src/common/interfaces/user-role.enum';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 // ─────────────────────────────────────────────────────────────
 // MULTER CONFIG — saves to ./uploads/onboarding/
@@ -206,7 +207,7 @@ export class ClientOnboardingController {
     FileInterceptor('file', {
       storage: uploadStorage,
       fileFilter,
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   uploadDocument(

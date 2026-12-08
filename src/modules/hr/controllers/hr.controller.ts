@@ -69,6 +69,7 @@ import { Model } from 'mongoose';
 import { User, UserDocument } from 'src/modules/auth/schemas';
 import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const employeeDocumentStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -109,7 +110,6 @@ const employeeDocumentFileFilter = (
   }
 };
 
-const MAX_COURSE_FILE_SIZE_BYTES = 500 * 1024 * 1024;
 
 const courseFileStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -523,7 +523,7 @@ export class HrTenantController {
     FileInterceptor('file', {
       storage: employeeDocumentStorage,
       fileFilter: employeeDocumentFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -761,7 +761,7 @@ export class HrTenantController {
     FileInterceptor('file', {
       storage: courseFileStorage,
       fileFilter: courseFileFilter,
-      limits: { fileSize: MAX_COURSE_FILE_SIZE_BYTES },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -804,7 +804,7 @@ export class HrTenantController {
     FileInterceptor('file', {
       storage: courseFileStorage,
       fileFilter: courseFileFilter,
-      limits: { fileSize: MAX_COURSE_FILE_SIZE_BYTES },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

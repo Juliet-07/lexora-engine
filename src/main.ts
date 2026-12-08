@@ -130,6 +130,13 @@ async function bootstrap() {
     );
   }
 
+  // Large documents on slow connections can take a while to arrive. Node
+  // drops any request still in flight after 5 minutes by default, which
+  // would cut such an upload off part-way; allow up to 30.
+  const http = app.getHttpServer();
+  http.requestTimeout = 30 * 60 * 1000;
+  http.headersTimeout = 60 * 1000;
+
   await app.listen(port);
   logger.log(`🚀 ${appName} running on http://localhost:${port}/api`);
   logger.log(`🌍 Environment: ${nodeEnv}`);

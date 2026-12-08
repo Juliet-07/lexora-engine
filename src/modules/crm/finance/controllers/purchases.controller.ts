@@ -49,6 +49,7 @@ import {
   UserType,
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const expenseReceiptStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -252,7 +253,7 @@ export class BillController {
     FileInterceptor('file', {
       storage: billReceiptStorage,
       fileFilter: expenseReceiptFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -283,7 +284,7 @@ export class BillController {
     FileInterceptor('file', {
       storage: billReceiptStorage,
       fileFilter: expenseReceiptFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -391,7 +392,7 @@ export class ExpenseClaimController {
     FileInterceptor('file', {
       storage: expenseReceiptStorage,
       fileFilter: expenseReceiptFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -469,7 +470,7 @@ export class ExpenseClaimController {
     FileInterceptor('file', {
       storage: expenseReceiptStorage,
       fileFilter: expenseReceiptFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

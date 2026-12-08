@@ -42,6 +42,7 @@ import {
 } from 'src/common/interfaces/user-role.enum';
 import { User, UserDocument } from 'src/modules/auth/schemas/user.schema';
 import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const policyStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -286,7 +287,7 @@ export class PolicyController {
     FileInterceptor('file', {
       storage: policyStorage,
       fileFilter: policyFileFilter,
-      limits: { fileSize: 25 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

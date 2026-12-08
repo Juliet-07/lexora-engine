@@ -56,6 +56,7 @@ import {
   Employee,
   EmployeeDocument,
 } from 'src/modules/hr/schemas/employee.schema';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const auditRequestStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -132,7 +133,7 @@ export class AuditController {
   @UseInterceptors(
     FilesInterceptor('files', 10, {
       storage: auditRequestStorage,
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

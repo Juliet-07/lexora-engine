@@ -78,6 +78,7 @@ import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util
 import { InjectModel } from '@nestjs/mongoose';
 import { User, UserDocument } from 'src/modules/auth/schemas';
 import { Model } from 'mongoose';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 // =================================================================
 // EMPLOYEE SELF-SERVICE CONTROLLER
@@ -260,7 +261,7 @@ export class HrEmployeeController {
     FileInterceptor('file', {
       storage: certificateStorage,
       fileFilter: certificateFileFilter,
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -432,7 +433,7 @@ export class HrEmployeeController {
     FileInterceptor('file', {
       storage: employeeDocumentStorage,
       fileFilter: employeeDocumentFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -519,7 +520,7 @@ export class HrEmployeeController {
     FileInterceptor('file', {
       storage: leaveDocumentStorage,
       fileFilter: employeeDocumentFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')
@@ -1273,7 +1274,7 @@ export class HrEmployeeController {
     FileInterceptor('file', {
       storage: disputeDocumentStorage,
       fileFilter: employeeDocumentFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

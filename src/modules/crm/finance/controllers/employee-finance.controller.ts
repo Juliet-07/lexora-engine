@@ -28,6 +28,7 @@ import {
 } from '../services';
 import { CreateBillDto, CreateQuoteDto } from '../dtos';
 import { BillPayeeType } from '../schemas';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const billReceiptStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -94,7 +95,7 @@ export class EmployeeFinanceController {
     FileInterceptor('file', {
       storage: billReceiptStorage,
       fileFilter: receiptFileFilter,
-      limits: { fileSize: 15 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

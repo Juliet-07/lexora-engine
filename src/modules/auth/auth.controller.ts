@@ -1,4 +1,21 @@
-import { Controller, Post, Get, Body, Req, Patch } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Delete,
+  Post,
+  Get,
+  Body,
+  Req,
+  Patch,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { existsSync, mkdirSync } from 'fs';
+import { extname, join } from 'path';
+import { v4 as uuidv4 } from 'uuid';
+import { MAX_PICTURE_BYTES } from 'src/common/upload/upload-limits';
 import {
   ApiTags,
   ApiOperation,
@@ -16,6 +33,18 @@ import {
 } from './dto/auth.dto';
 import { Public, CurrentUser } from '../../common/decorators/index';
 import { Request } from 'express';
+
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+const avatarStorage = diskStorage({
+  destination: (_req, _file, cb) => {
+    const dir = join(process.cwd(), 'uploads', 'avatars');
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (_req, file, cb) =>
+    cb(null, `${uuidv4()}${extname(file.originalname).toLowerCase()}`),
+});
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -79,6 +108,39 @@ export class AuthController {
     @Body() dto: UpdateProfileDto,
   ) {
     return this.authService.updateProfile(userId, dto);
+  }
+
+  @Post('profile/avatar')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: avatarStorage,
+      limits: { fileSize: MAX_PICTURE_BYTES },
+      fileFilter: (_req, file, cb) =>
+        AVATAR_TYPES.includes(file.mimetype)
+          ? cb(null, true)
+          : cb(
+              new BadRequestException(
+                'Please choose a JPG, PNG, WEBP or GIF picture.',
+              ),
+              false,
+            ),
+    }),
+  )
+  @ApiOperation({
+    summary: 'Upload or replace my profile picture',
+    description: 'Works for every user type (tenant, staff and employees).',
+  })
+  uploadAvatar(
+    @CurrentUser('sub') userId: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.authService.setAvatar(userId, file);
+  }
+
+  @Delete('profile/avatar')
+  @ApiOperation({ summary: 'Remove my profile picture' })
+  removeAvatar(@CurrentUser('sub') userId: string) {
+    return this.authService.removeAvatar(userId);
   }
 
   @Patch('change-password')

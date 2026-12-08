@@ -33,6 +33,7 @@ import {
   PlatformModuleKey,
 } from 'src/common/interfaces/user-role.enum';
 import { User, UserDocument } from 'src/modules/auth/schemas/user.schema';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const incidentStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -134,7 +135,7 @@ export class IncidentController {
   @UseInterceptors(
     FilesInterceptor('files', 10, {
       storage: incidentStorage,
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: MAX_UPLOAD_BYTES },
     }),
   )
   @ApiConsumes('multipart/form-data')

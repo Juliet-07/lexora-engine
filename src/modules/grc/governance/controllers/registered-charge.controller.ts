@@ -33,6 +33,7 @@ import {
   UserType,
   PlatformModuleKey,
 } from 'src/common/interfaces/user-role.enum';
+import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const ALLOWED = [
   'application/pdf',
@@ -55,7 +56,7 @@ const chargeDocUpload = FileInterceptor('file', {
     ALLOWED.includes(file.mimetype)
       ? cb(null, true)
       : cb(new BadRequestException('Unsupported file type.'), false),
-  limits: { fileSize: 25 * 1024 * 1024 },
+  limits: { fileSize: MAX_UPLOAD_BYTES },
 });
 
 @ApiTags('GRC — Governance — Register of Charges')
