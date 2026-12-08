@@ -18,14 +18,18 @@ import {
 } from '../../../../common/utils/pdf/branding.util';
 import { mergeWithDefaults } from './finance-settings.logic';
 
+import { resolveStoredPath } from '../../../../common/upload/storage-paths';
 // The legacy payslip accent — a tenant still on it never customised
 // their payslip colour, so it is not carried into the shared palette.
 const LEGACY_PAYSLIP_ACCENT = '#6366f1';
 
 const readLogo = (logo?: { path?: string; mimeType?: string } | null) => {
   try {
-    if (logo?.path && fs.existsSync(logo.path)) {
-      return toDataUrl(fs.readFileSync(logo.path), logo.mimeType || 'image/png');
+    if (logo?.path && fs.existsSync(resolveStoredPath(logo.path))) {
+      return toDataUrl(
+        fs.readFileSync(resolveStoredPath(logo.path)),
+        logo.mimeType || 'image/png',
+      );
     }
   } catch {
     /* an unreadable logo is dropped rather than failing a document */
@@ -63,7 +67,8 @@ export class DocumentBrandingService {
     const general = mergeWithDefaults('general', (settings as any)?.general);
 
     const legacyAccent =
-      legacy?.accentColor && legacy.accentColor.toLowerCase() !== LEGACY_PAYSLIP_ACCENT
+      legacy?.accentColor &&
+      legacy.accentColor.toLowerCase() !== LEGACY_PAYSLIP_ACCENT
         ? legacy.accentColor
         : null;
     // Until the tenant saves branding, the old payslip colour (if they
@@ -76,13 +81,24 @@ export class DocumentBrandingService {
 
     const addressText: string = b.address || legacy?.companyAddress || '';
     const addressLines = addressText
-      ? addressText.split(/\r?\n/).map((l: string) => l.trim()).filter(Boolean)
-      : [profile?.address?.city, profile?.address?.state, profile?.address?.country].filter(Boolean);
+      ? addressText
+          .split(/\r?\n/)
+          .map((l: string) => l.trim())
+          .filter(Boolean)
+      : [
+          profile?.address?.city,
+          profile?.address?.state,
+          profile?.address?.country,
+        ].filter(Boolean);
 
     const logoDataUrl = b.showLogo
-      ? (readLogo((settings as any)?.logo) ||
-        (legacy?.logoUrl && legacy.logoUrl.startsWith('data:') ? legacy.logoUrl : null) ||
-        (profile?.logoUrl && String(profile.logoUrl).startsWith('data:') ? profile.logoUrl : null))
+      ? readLogo((settings as any)?.logo) ||
+        (legacy?.logoUrl && legacy.logoUrl.startsWith('data:')
+          ? legacy.logoUrl
+          : null) ||
+        (profile?.logoUrl && String(profile.logoUrl).startsWith('data:')
+          ? profile.logoUrl
+          : null)
       : null;
 
     return {
@@ -92,7 +108,11 @@ export class DocumentBrandingService {
       highlightColor: b.highlightColor,
       showLogo: b.showLogo,
       logoDataUrl,
-      companyName: b.companyName || legacy?.companyName || profile?.businessName || 'Your firm',
+      companyName:
+        b.companyName ||
+        legacy?.companyName ||
+        profile?.businessName ||
+        'Your firm',
       tagline: b.tagline,
       showTagline: b.showTagline,
       addressLines,

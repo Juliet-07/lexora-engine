@@ -49,6 +49,7 @@ import {
 } from './fund-statement.service';
 import { fileRecord, UploadedFundFile } from './fund-document.service';
 
+import { resolveStoredPath } from '../../../../common/upload/storage-paths';
 export const GENERATED_REPORT_TYPES = [
   {
     type: 'Quarterly LP Report',
@@ -569,8 +570,11 @@ export class FundReportService {
     const wantEmail = /email/i.test(delivery);
     const wantPortal = /portal/i.test(delivery);
     const attachments = files
-      .filter((f) => existsSync(f.path))
-      .map((f) => ({ filename: f.name, content: readFileSync(f.path) }));
+      .filter((f) => existsSync(resolveStoredPath(f.path)))
+      .map((f) => ({
+        filename: f.name,
+        content: readFileSync(resolveStoredPath(f.path)),
+      }));
     for (const c of targets) {
       if (wantEmail) {
         try {
@@ -946,10 +950,10 @@ export class FundReportService {
       .lean();
     const f = r?.files?.[index];
     if (!r || !f) throw new NotFoundException('Report file not found');
-    if (!existsSync(f.path))
+    if (!existsSync(resolveStoredPath(f.path)))
       throw new NotFoundException('The file is no longer on the server');
     return {
-      buffer: readFileSync(f.path),
+      buffer: readFileSync(resolveStoredPath(f.path)),
       filename: f.name,
       mimeType: f.mimeType,
     };
@@ -967,7 +971,8 @@ export class FundReportService {
       );
     for (const f of r.files) {
       try {
-        if (existsSync(f.path)) unlinkSync(f.path);
+        if (existsSync(resolveStoredPath(f.path)))
+          unlinkSync(resolveStoredPath(f.path));
       } catch {
         /* the record goes regardless */
       }

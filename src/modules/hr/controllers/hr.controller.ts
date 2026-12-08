@@ -71,9 +71,10 @@ import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 const employeeDocumentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'employee', 'documents');
+    const uploadPath = uploadsPath('employee', 'documents');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }
@@ -110,10 +111,9 @@ const employeeDocumentFileFilter = (
   }
 };
 
-
 const courseFileStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'learning', 'courses');
+    const uploadPath = uploadsPath('learning', 'courses');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },

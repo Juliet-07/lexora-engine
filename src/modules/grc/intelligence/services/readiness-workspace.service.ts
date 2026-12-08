@@ -43,6 +43,10 @@ import { EmailService } from 'src/common/utils/mailing/email.service';
 import { User, UserDocument } from 'src/modules/auth/schemas';
 import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util';
 
+import {
+  storagePath,
+  uploadsPath,
+} from '../../../../common/upload/storage-paths';
 const ACTIVITY_CAP = 400;
 const LOG_CAP = 600;
 
@@ -357,7 +361,7 @@ export class ReadinessWorkspaceService {
       dto.assessmentId,
       businessName,
     );
-    const dir = join(process.cwd(), 'uploads', 'readiness', 'data-room');
+    const dir = uploadsPath('readiness', 'data-room');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     const filename = `${uuidv4()}.pdf`;
     writeFileSync(join(dir, filename), pdf);
@@ -469,7 +473,7 @@ export class ReadinessWorkspaceService {
         if (st !== 'uploaded' && st !== 'review') continue;
         const latest = r.files?.[r.files.length - 1];
         if (!latest?.fileUrl) continue;
-        const disk = join(process.cwd(), latest.fileUrl);
+        const disk = storagePath(latest.fileUrl);
         if (existsSync(disk)) {
           archive.file(disk, {
             name: `${safe(r.category)}/${safe(latest.name)}`,

@@ -119,6 +119,7 @@ import {
   describeDevice,
 } from 'src/common/utils/pdf/deal-signing.util';
 
+import { resolveStoredPath } from '../../../../common/upload/storage-paths';
 const DEFAULT_SIGNING_EXPIRY_HOURS = 168; // 7 days
 
 // Stages in which a contract is in force and can be formally amended.
@@ -284,8 +285,11 @@ export class TenantLetterheadService {
     const tId = new Types.ObjectId(tenantId);
     const existing = await this.model.findOne({ tenantId: tId });
     if (existing) {
-      if (existing.imagePath && fs.existsSync(existing.imagePath)) {
-        fs.unlinkSync(existing.imagePath);
+      if (
+        existing.imagePath &&
+        fs.existsSync(resolveStoredPath(existing.imagePath))
+      ) {
+        fs.unlinkSync(resolveStoredPath(existing.imagePath));
       }
       existing.imageUrl = toFileUrl(file.path);
       existing.imagePath = file.path;
@@ -307,8 +311,11 @@ export class TenantLetterheadService {
       tenantId: new Types.ObjectId(tenantId),
     });
     if (!existing) throw new NotFoundException('No letterhead uploaded.');
-    if (existing.imagePath && fs.existsSync(existing.imagePath)) {
-      fs.unlinkSync(existing.imagePath);
+    if (
+      existing.imagePath &&
+      fs.existsSync(resolveStoredPath(existing.imagePath))
+    ) {
+      fs.unlinkSync(resolveStoredPath(existing.imagePath));
     }
     await existing.deleteOne();
     return { deleted: true };

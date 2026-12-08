@@ -67,6 +67,10 @@ import {
   normalizeFieldValue,
   renderDealContractBody,
 } from '../../../../common/utils/deal.contract.util';
+import {
+  storagePath,
+  uploadsPath,
+} from '../../../../common/upload/storage-paths';
 const PDFDocument = ((PDFKitImport as any).default ?? PDFKitImport) as any;
 
 @Injectable()
@@ -1119,7 +1123,7 @@ export class DealService {
       contract,
       businessName,
     );
-    const dir = join(process.cwd(), 'uploads', 'deals', 'contract-review');
+    const dir = uploadsPath('deals', 'contract-review');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     const filename = `${deal._id}-${contract._id}-${Date.now()}.pdf`;
     writeFileSync(join(dir, filename), pdfBuffer);
@@ -1355,7 +1359,7 @@ export class DealService {
 
       for (const file of deal.dataRoom.files) {
         if (!file.fileUrl) continue;
-        const diskPath = join(process.cwd(), file.fileUrl);
+        const diskPath = storagePath(file.fileUrl);
         if (existsSync(diskPath)) {
           archive.file(diskPath, { name: `${file.folder}/${file.name}` });
         }

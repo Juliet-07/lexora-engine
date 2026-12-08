@@ -31,14 +31,10 @@ import {
 } from 'src/common/interfaces/user-role.enum';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const codeDocStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'grc',
-      'governance-codes',
-    );
+    const uploadPath = uploadsPath('grc', 'governance-codes');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },

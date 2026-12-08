@@ -32,9 +32,10 @@ import { User, UserDocument } from 'src/modules/auth/schemas/user.schema';
 import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const evidenceStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const p = join(process.cwd(), 'uploads', 'compliance', 'filings');
+    const p = uploadsPath('compliance', 'filings');
     if (!existsSync(p)) mkdirSync(p, { recursive: true });
     cb(null, p);
   },

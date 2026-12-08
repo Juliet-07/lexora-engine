@@ -48,6 +48,7 @@ import {
   EmployeeDocument,
 } from 'src/modules/hr/schemas/employee.schema';
 
+import { storagePath } from '../../../../common/upload/storage-paths';
 @Injectable()
 export class AuditService {
   constructor(
@@ -470,7 +471,7 @@ export class AuditService {
       for (const r of a.requests) {
         const folder = (r.folder || 'General').replace(/[\\/]/g, '-');
         for (const f of r.files) {
-          const diskPath = join(process.cwd(), f.fileUrl);
+          const diskPath = storagePath(f.fileUrl);
           if (existsSync(diskPath)) {
             archive.file(diskPath, { name: `${folder}/${f.name}` });
           }

@@ -38,6 +38,7 @@ import {
 import { Employee, EmployeeDocument, EmploymentStatus } from '../../hr/schemas';
 import { EmailService } from '../../../common/utils/mailing/email.service';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 @Injectable()
 export class AuthService {
   constructor(
@@ -288,7 +289,7 @@ export class AuthService {
   private async deleteAvatarFile(url?: string | null) {
     if (!url || !url.startsWith('/uploads/avatars/')) return;
     try {
-      await unlink(join(process.cwd(), 'uploads', 'avatars', basename(url)));
+      await unlink(uploadsPath('avatars', basename(url)));
     } catch {
       // Already gone — nothing to clean up.
     }

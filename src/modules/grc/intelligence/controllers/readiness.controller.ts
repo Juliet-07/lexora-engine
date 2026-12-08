@@ -60,6 +60,7 @@ import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util
 import type { Response } from 'express';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 @ApiTags('Deal Intelligence')
 @ApiBearerAuth()
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
@@ -310,7 +311,7 @@ export class ReadinessController {
 
 const roomStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const p = join(process.cwd(), 'uploads', 'readiness', 'data-room');
+    const p = uploadsPath('readiness', 'data-room');
     if (!existsSync(p)) mkdirSync(p, { recursive: true });
     cb(null, p);
   },

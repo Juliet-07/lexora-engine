@@ -38,14 +38,10 @@ import {
 } from 'src/common/interfaces/user-role.enum';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const trainingResourceStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'grc',
-      'training-modules',
-    );
+    const uploadPath = uploadsPath('grc', 'training-modules');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },
@@ -55,13 +51,7 @@ const trainingResourceStorage = diskStorage({
 
 const trainingMaterialStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'grc',
-      'trainings',
-      'material',
-    );
+    const uploadPath = uploadsPath('grc', 'trainings', 'material');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },

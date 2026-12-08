@@ -26,6 +26,7 @@ import {
   SaveOnboardingReferencesDto,
 } from '../dtos';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 @Injectable()
 export class OnboardingService {
   constructor(
@@ -422,7 +423,7 @@ export class OnboardingService {
     const idx = fileUrl.indexOf(marker);
     if (idx === -1) return null;
     const filename = fileUrl.slice(idx + marker.length);
-    return `uploads/employee/onboarding/${filename}`;
+    return uploadsPath('employee', 'onboarding', filename);
   }
 
   private buildCertificateUrl(filename: string): string {
@@ -436,6 +437,6 @@ export class OnboardingService {
     const idx = fileUrl.indexOf(marker);
     if (idx === -1) return null;
     const filename = fileUrl.slice(idx + marker.length);
-    return `uploads/employee/certificates/${filename}`;
+    return uploadsPath('employee', 'certificates', filename);
   }
 }

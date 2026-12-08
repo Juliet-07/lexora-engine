@@ -49,6 +49,7 @@ import {
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 @ApiTags('CRM — Tools — Newsletters')
 @ApiBearerAuth()
 @UserTypes(UserType.TENANT)
@@ -169,7 +170,7 @@ export class CampaignController {
   ) {
     if (!file) throw new BadRequestException('No file was uploaded.');
     const tenant = String(t || u);
-    const dir = join(process.cwd(), 'uploads', 'newsletters', tenant);
+    const dir = uploadsPath('newsletters', tenant);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     const filename = `${randomUUID()}${NEWSLETTER_IMAGE_EXT[file.mimetype]}`;
     writeFileSync(join(dir, filename), file.buffer);

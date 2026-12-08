@@ -10,6 +10,11 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import * as express from 'express';
 import { installDefaultTimezone } from './common/utils/timezone.util';
 
+import {
+  STORAGE_ROOT,
+  STORAGE_ROOT_SOURCE,
+  uploadsPath,
+} from './common/upload/storage-paths';
 // Dates printed by the server (emails, PDFs, notifications) use the platform
 // time zone rather than the host's UTC.
 installDefaultTimezone();
@@ -56,26 +61,26 @@ async function bootstrap() {
   );
 
   const uploadDirs = [
-    join(process.cwd(), 'uploads', 'onboarding'),
-    join(process.cwd(), 'uploads', 'avatars'),
-    join(process.cwd(), 'uploads', 'engagement'),
-    join(process.cwd(), 'uploads', 'engagement', 'signed'),
-    join(process.cwd(), 'uploads', 'employee', 'onboarding'),
-    join(process.cwd(), 'uploads', 'employee', 'certificates'),
-    join(process.cwd(), 'uploads', 'employee', 'documents'),
-    join(process.cwd(), 'uploads', 'disputes', 'documents'),
-    join(process.cwd(), 'uploads', 'learning', 'courses'),
-    join(process.cwd(), 'uploads', 'leave', 'documents'),
-    join(process.cwd(), 'uploads', 'grc', 'meetings', 'board-pack'),
-    join(process.cwd(), 'uploads', 'super-admin', 'media'),
-    join(process.cwd(), 'uploads', 'hr', 'notices'),
+    uploadsPath('onboarding'),
+    uploadsPath('avatars'),
+    uploadsPath('engagement'),
+    uploadsPath('engagement', 'signed'),
+    uploadsPath('employee', 'onboarding'),
+    uploadsPath('employee', 'certificates'),
+    uploadsPath('employee', 'documents'),
+    uploadsPath('disputes', 'documents'),
+    uploadsPath('learning', 'courses'),
+    uploadsPath('leave', 'documents'),
+    uploadsPath('grc', 'meetings', 'board-pack'),
+    uploadsPath('super-admin', 'media'),
+    uploadsPath('hr', 'notices'),
   ];
   for (const dir of uploadDirs) {
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
   }
-  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+  app.useStaticAssets(uploadsPath(), {
     prefix: '/uploads',
   });
 
@@ -138,6 +143,12 @@ async function bootstrap() {
   http.headersTimeout = 60 * 1000;
 
   await app.listen(port);
+  logger.log(`🗄️  File storage: ${STORAGE_ROOT} (${STORAGE_ROOT_SOURCE})`);
+  if (STORAGE_ROOT_SOURCE === 'legacy-in-app') {
+    logger.warn(
+      'Uploads are still stored inside the application folder. Set STORAGE_ROOT in .env (e.g. /home/<user>/lexora-storage) and move the uploads/ and private-uploads/ folders there — see deploy/STORAGE.md.',
+    );
+  }
   logger.log(`🚀 ${appName} running on http://localhost:${port}/api`);
   logger.log(`🌍 Environment: ${nodeEnv}`);
 }

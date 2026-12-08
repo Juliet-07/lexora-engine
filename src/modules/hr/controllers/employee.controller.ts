@@ -80,6 +80,7 @@ import { User, UserDocument } from 'src/modules/auth/schemas';
 import { Model } from 'mongoose';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 // =================================================================
 // EMPLOYEE SELF-SERVICE CONTROLLER
 // Routes: /employee/*
@@ -87,12 +88,7 @@ import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 const certificateStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'employee',
-      'certificates',
-    );
+    const uploadPath = uploadsPath('employee', 'certificates');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }
@@ -122,7 +118,7 @@ const certificateFileFilter = (
 
 const disputeDocumentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'disputes', 'documents');
+    const uploadPath = uploadsPath('disputes', 'documents');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }
@@ -136,7 +132,7 @@ const disputeDocumentStorage = diskStorage({
 
 const employeeDocumentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'employee', 'documents');
+    const uploadPath = uploadsPath('employee', 'documents');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }
@@ -175,7 +171,7 @@ const employeeDocumentFileFilter = (
 
 const leaveDocumentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'leave', 'documents');
+    const uploadPath = uploadsPath('leave', 'documents');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }

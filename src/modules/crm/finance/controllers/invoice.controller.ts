@@ -54,6 +54,7 @@ import {
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 @ApiTags('CRM — Finance — Invoicing')
 @ApiBearerAuth()
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
@@ -290,7 +291,7 @@ export class PaymentPlanController {
 // served back via main.ts's existing /uploads static route.
 const proofOfPaymentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'proof-of-payment');
+    const uploadPath = uploadsPath('proof-of-payment');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }

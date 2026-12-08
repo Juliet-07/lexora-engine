@@ -49,7 +49,7 @@ import {
 
 const litigationDocumentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const p = join(process.cwd(), 'uploads', 'crm', 'litigation-cases');
+    const p = uploadsPath('crm', 'litigation-cases');
     if (!existsSync(p)) mkdirSync(p, { recursive: true });
     cb(null, p);
   },
@@ -63,6 +63,7 @@ import {
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 @ApiTags('CRM — Projects — Litigation (Tenant)')
 @ApiBearerAuth()
 @UserTypes(UserType.TENANT)

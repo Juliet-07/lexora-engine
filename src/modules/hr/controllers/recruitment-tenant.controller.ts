@@ -72,14 +72,10 @@ import { User, UserDocument } from '../../auth/schemas/user.schema';
 import { resolveBusinessName } from '../../../common/utils/resolve-business-name.util';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 const certificateOfServiceStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'offboarding',
-      'certificates',
-    );
+    const uploadPath = uploadsPath('offboarding', 'certificates');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }
@@ -93,7 +89,7 @@ const certificateOfServiceStorage = diskStorage({
 
 const noticeFileStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'offboarding', 'notices');
+    const uploadPath = uploadsPath('offboarding', 'notices');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }
@@ -107,7 +103,7 @@ const noticeFileStorage = diskStorage({
 
 const appealFileStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'offboarding', 'appeals');
+    const uploadPath = uploadsPath('offboarding', 'appeals');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }

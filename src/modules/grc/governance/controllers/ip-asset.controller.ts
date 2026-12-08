@@ -37,6 +37,7 @@ import {
 } from 'src/common/interfaces/user-role.enum';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const ALLOWED = [
   'application/pdf',
   'application/msword',
@@ -47,7 +48,7 @@ const ALLOWED = [
 export const ipDocUpload = FileInterceptor('file', {
   storage: diskStorage({
     destination: (_req, _file, cb) => {
-      const dir = join(process.cwd(), 'uploads', 'grc', 'ip-assets');
+      const dir = uploadsPath('grc', 'ip-assets');
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
       cb(null, dir);
     },

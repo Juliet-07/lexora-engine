@@ -41,6 +41,10 @@ import { ExchangeRateService } from '../../../hr/services/exchange-rate.service'
 import { GlEntry, GlEntryDocument } from '../schemas/accounting.schema';
 import { Budget, BudgetDocument } from '../schemas/budget.schema';
 
+import {
+  resolveStoredPath,
+  uploadsPath,
+} from '../../../../common/upload/storage-paths';
 export interface SettingsActor {
   id: string;
   name: string;
@@ -372,12 +376,7 @@ export class FinanceSettingsService {
     } catch {
       throw new BadRequestException('That file could not be read as an image.');
     }
-    const dir = path.join(
-      process.cwd(),
-      'uploads',
-      'finance-branding',
-      tenantId,
-    );
+    const dir = uploadsPath('finance-branding', tenantId);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const ext = mime === 'image/png' ? '.png' : '.jpg';
     const target = path.join(dir, `${uuidv4()}${ext}`);
@@ -393,7 +392,8 @@ export class FinanceSettingsService {
     };
     await doc.save();
     try {
-      if (old?.path && fs.existsSync(old.path)) fs.unlinkSync(old.path);
+      if (old?.path && fs.existsSync(resolveStoredPath(old.path)))
+        fs.unlinkSync(resolveStoredPath(old.path));
     } catch {
       /* a stale file is not worth failing the upload */
     }
@@ -412,7 +412,8 @@ export class FinanceSettingsService {
     (doc as any).logo = null;
     await doc.save();
     try {
-      if (old?.path && fs.existsSync(old.path)) fs.unlinkSync(old.path);
+      if (old?.path && fs.existsSync(resolveStoredPath(old.path)))
+        fs.unlinkSync(resolveStoredPath(old.path));
     } catch {
       /* ignore */
     }

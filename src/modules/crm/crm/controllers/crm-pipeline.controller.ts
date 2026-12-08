@@ -42,9 +42,10 @@ import {
 import { ClientPipelineStage } from '../schemas';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const leadDocumentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const p = join(process.cwd(), 'uploads', 'crm', 'leads');
+    const p = uploadsPath('crm', 'leads');
     if (!existsSync(p)) mkdirSync(p, { recursive: true });
     cb(null, p);
   },

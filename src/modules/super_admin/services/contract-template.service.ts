@@ -21,6 +21,7 @@ import {
   UpdatePlatformTemplateFolderDto,
 } from '../dtos';
 
+import { resolveStoredPath } from '../../../common/upload/storage-paths';
 @Injectable()
 export class PlatformTemplateFolderService {
   constructor(
@@ -191,8 +192,8 @@ export class PlatformContractTemplateService {
     if (!t) throw new NotFoundException('Template not found');
     // Real cleanup — an uploaded template's real file on disk is
     // deleted along with its record, not left orphaned.
-    if (t.filePath && fs.existsSync(t.filePath)) {
-      fs.unlinkSync(t.filePath);
+    if (t.filePath && fs.existsSync(resolveStoredPath(t.filePath))) {
+      fs.unlinkSync(resolveStoredPath(t.filePath));
     }
     await t.deleteOne();
     return { deleted: true };

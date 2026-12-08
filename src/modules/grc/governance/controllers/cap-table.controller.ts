@@ -49,6 +49,7 @@ import {
 } from 'src/common/interfaces/user-role.enum';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const ALLOWED = [
   'application/pdf',
   'application/msword',
@@ -69,7 +70,7 @@ const storageIn = (...segments: string[]) =>
   diskStorage({
     destination: (_req, _file, cb) => {
       const dir = segments.length
-        ? join(process.cwd(), 'uploads', ...segments)
+        ? uploadsPath(...segments)
         : SHAREHOLDER_DOC_DIR;
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
       cb(null, dir);

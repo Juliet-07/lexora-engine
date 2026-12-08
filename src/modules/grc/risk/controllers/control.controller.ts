@@ -39,10 +39,11 @@ import {
 } from 'src/common/interfaces/user-role.enum';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const makeEvidenceStorage = (subfolder: string) =>
   diskStorage({
     destination: (_req, _file, cb) => {
-      const p = join(process.cwd(), 'uploads', 'grc', 'risk', subfolder);
+      const p = uploadsPath('grc', 'risk', subfolder);
       if (!existsSync(p)) mkdirSync(p, { recursive: true });
       cb(null, p);
     },

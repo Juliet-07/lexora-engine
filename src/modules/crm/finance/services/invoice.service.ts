@@ -54,6 +54,7 @@ import { GlSource } from '../schemas';
 import { buildInvoicePdf } from 'src/common/utils/pdf/invoice.util';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
+import { resolveStoredPath } from '../../../../common/upload/storage-paths';
 // Same real conversion used across the app's other upload
 // features — filePath may be absolute or relative, so only the
 // part from 'uploads/' onwards is kept, then prefixed with the
@@ -665,8 +666,11 @@ export class InvoiceService {
     if (proofOfPaymentFile) {
       // Real file, real proof — replaces any earlier attempt's
       // file on disk rather than leaving orphaned uploads behind.
-      if (i.proofOfPaymentFilePath && fs.existsSync(i.proofOfPaymentFilePath)) {
-        fs.unlinkSync(i.proofOfPaymentFilePath);
+      if (
+        i.proofOfPaymentFilePath &&
+        fs.existsSync(resolveStoredPath(i.proofOfPaymentFilePath))
+      ) {
+        fs.unlinkSync(resolveStoredPath(i.proofOfPaymentFilePath));
       }
       i.proofOfPaymentUrl = toFileUrl(proofOfPaymentFile.path);
       i.proofOfPaymentFileName = proofOfPaymentFile.originalname;
@@ -686,8 +690,11 @@ export class InvoiceService {
     i.clientAction = null;
     i.clientActionAt = null;
     i.clientActionNote = null;
-    if (i.proofOfPaymentFilePath && fs.existsSync(i.proofOfPaymentFilePath)) {
-      fs.unlinkSync(i.proofOfPaymentFilePath);
+    if (
+      i.proofOfPaymentFilePath &&
+      fs.existsSync(resolveStoredPath(i.proofOfPaymentFilePath))
+    ) {
+      fs.unlinkSync(resolveStoredPath(i.proofOfPaymentFilePath));
     }
     i.proofOfPaymentUrl = null;
     i.proofOfPaymentFileName = null;
@@ -723,8 +730,11 @@ export class InvoiceService {
     i.ebmReceiptNumber = receiptNumber;
     i.ebmStatus = EbmStatus.SYNCED;
     if (file) {
-      if (i.ebmReceiptFilePath && fs.existsSync(i.ebmReceiptFilePath)) {
-        fs.unlinkSync(i.ebmReceiptFilePath);
+      if (
+        i.ebmReceiptFilePath &&
+        fs.existsSync(resolveStoredPath(i.ebmReceiptFilePath))
+      ) {
+        fs.unlinkSync(resolveStoredPath(i.ebmReceiptFilePath));
       }
       i.ebmReceiptFileUrl = toFileUrl(file.path);
       i.ebmReceiptFileName = file.originalname;
@@ -742,8 +752,11 @@ export class InvoiceService {
   // and reverts the document back to Pending so it can be re-entered.
   async clearEbmReceipt(tenantId: string, id: string) {
     const i = await this.getRawDoc(tenantId, id);
-    if (i.ebmReceiptFilePath && fs.existsSync(i.ebmReceiptFilePath)) {
-      fs.unlinkSync(i.ebmReceiptFilePath);
+    if (
+      i.ebmReceiptFilePath &&
+      fs.existsSync(resolveStoredPath(i.ebmReceiptFilePath))
+    ) {
+      fs.unlinkSync(resolveStoredPath(i.ebmReceiptFilePath));
     }
     i.ebmReceiptNumber = '';
     i.ebmReceiptFileUrl = null;

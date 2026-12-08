@@ -4,6 +4,7 @@ import { Connection, Types } from 'mongoose';
 import * as fs from 'fs';
 import { join } from 'path';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 export type CaseKind = 'adr' | 'litigation';
 
 const CONFIG: Record<
@@ -207,9 +208,7 @@ export class CaseCascadeService {
       let rel = stored;
       const i = rel.indexOf('/uploads/');
       if (i >= 0) rel = rel.slice(i + '/uploads/'.length);
-      const full = fs.existsSync(rel)
-        ? rel
-        : join(process.cwd(), 'uploads', rel);
+      const full = fs.existsSync(rel) ? rel : uploadsPath(rel);
       if (fs.existsSync(full)) fs.unlinkSync(full);
     } catch (err) {
       this.logger.warn(`Could not remove file ${stored}: ${String(err)}`);

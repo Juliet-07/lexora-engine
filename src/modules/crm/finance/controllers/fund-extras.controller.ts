@@ -54,6 +54,7 @@ import {
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 // One multer setup per feature: tenant-scoped folder, UUID file names,
 // served back through the shared /uploads static route.
 const uploadOf = (folder: string, types: RegExp, maxMb: number) =>
@@ -61,7 +62,7 @@ const uploadOf = (folder: string, types: RegExp, maxMb: number) =>
     storage: diskStorage({
       destination: (req: any, _file, cb) => {
         const tenant = String(req.user?.tenantId || req.user?.sub || 'unknown');
-        const dir = join(process.cwd(), 'uploads', folder, tenant);
+        const dir = uploadsPath(folder, tenant);
         if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
         cb(null, dir);
       },

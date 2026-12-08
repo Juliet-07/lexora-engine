@@ -35,9 +35,10 @@ import {
 import { User, UserDocument } from 'src/modules/auth/schemas/user.schema';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const incidentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const p = join(process.cwd(), 'uploads', 'grc', 'incidents');
+    const p = uploadsPath('grc', 'incidents');
     if (!existsSync(p)) mkdirSync(p, { recursive: true });
     cb(null, p);
   },

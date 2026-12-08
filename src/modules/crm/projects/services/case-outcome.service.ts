@@ -42,6 +42,7 @@ import {
   OutcomeSection,
 } from './case-outcome-pdf.service';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 // ─────────────────────────────────────────────────────────────
 // Option lists. The tenant form offers the same ones; anything else
 // is coerced back to a safe default rather than stored.
@@ -1696,7 +1697,7 @@ export class CaseOutcomeService {
     });
 
     const sub = caseKind === 'adr' ? 'adr-cases' : 'litigation-cases';
-    const dir = join(process.cwd(), 'uploads', 'crm', sub);
+    const dir = uploadsPath('crm', sub);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const filename = `${uuidv4()}.pdf`;
     fs.writeFileSync(join(dir, filename), buffer);
@@ -1771,9 +1772,7 @@ export class CaseOutcomeService {
       let rel = stored;
       const i = rel.indexOf('/uploads/');
       if (i >= 0) rel = rel.slice(i + '/uploads/'.length);
-      const full = fs.existsSync(rel)
-        ? rel
-        : join(process.cwd(), 'uploads', rel);
+      const full = fs.existsSync(rel) ? rel : uploadsPath(rel);
       return fs.existsSync(full) ? fs.readFileSync(full) : null;
     } catch {
       return null;

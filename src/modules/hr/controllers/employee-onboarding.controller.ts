@@ -35,13 +35,14 @@ import { UserTypes, CurrentUser } from '../../../common/decorators/index';
 import { UserType } from '../../../common/interfaces/user-role.enum';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 // ── Multer storage — uploads/employee/onboarding/ ──────────────
 // Mirrors the existing uploads/engagement and uploads/onboarding
 // patterns. "employee" is the general namespace for anything tied
 // to employee records (onboarding docs now, payslips etc. later).
 const onboardingStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'employee', 'onboarding');
+    const uploadPath = uploadsPath('employee', 'onboarding');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }

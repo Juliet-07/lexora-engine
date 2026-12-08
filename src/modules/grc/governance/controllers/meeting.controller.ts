@@ -66,15 +66,10 @@ import {
 } from 'src/modules/hr/schemas/employee.schema';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const boardPackStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'grc',
-      'meetings',
-      'board-pack',
-    );
+    const uploadPath = uploadsPath('grc', 'meetings', 'board-pack');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },

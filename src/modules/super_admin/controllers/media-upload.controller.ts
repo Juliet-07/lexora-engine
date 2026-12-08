@@ -14,6 +14,7 @@ import { randomUUID } from 'crypto';
 import { UserTypes } from 'src/common/decorators';
 import { UserType } from 'src/common/interfaces/user-role.enum';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 const EXT_BY_MIME: Record<string, string> = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
@@ -66,7 +67,7 @@ export class MediaUploadController {
   upload(@UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('No file was uploaded.');
 
-    const dir = join(process.cwd(), 'uploads', 'super-admin', 'media');
+    const dir = uploadsPath('super-admin', 'media');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 
     const ext = EXT_BY_MIME[file.mimetype] || extname(file.originalname) || '';

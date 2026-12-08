@@ -45,6 +45,7 @@ import {
 import type { TrustActor } from './trust-support.service';
 import { TrustBankPostingService } from './trust-bank-posting.service';
 
+import { resolveStoredPath } from '../../../../common/upload/storage-paths';
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const fmt = (n: number, cur: string) =>
   `${cur} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1481,7 +1482,8 @@ export class TrustMovementService {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const fs = require('fs');
-      if (path && fs.existsSync(path)) fs.unlinkSync(path);
+      if (path && fs.existsSync(resolveStoredPath(path)))
+        fs.unlinkSync(resolveStoredPath(path));
     } catch {
       /* a stale file on disk is not worth failing the request */
     }

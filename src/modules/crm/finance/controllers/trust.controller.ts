@@ -55,6 +55,7 @@ import {
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 // Supporting evidence for trust movements — wire confirmations, bank
 // statement extracts, bills, engagement letters. Stored per tenant,
 // UUID-named, served back through the same /uploads static route as
@@ -62,7 +63,7 @@ import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 const trustDocStorage = diskStorage({
   destination: (req: any, _file, cb) => {
     const tenant = String(req.user?.tenantId || req.user?.sub || 'unknown');
-    const uploadPath = join(process.cwd(), 'uploads', 'trust', tenant);
+    const uploadPath = uploadsPath('trust', tenant);
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },

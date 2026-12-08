@@ -34,11 +34,12 @@ import {
 import { Public, CurrentUser } from '../../common/decorators/index';
 import { Request } from 'express';
 
+import { uploadsPath } from '../../common/upload/storage-paths';
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 const avatarStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const dir = join(process.cwd(), 'uploads', 'avatars');
+    const dir = uploadsPath('avatars');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     cb(null, dir);
   },

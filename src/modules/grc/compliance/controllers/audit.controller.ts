@@ -58,9 +58,10 @@ import {
 } from 'src/modules/hr/schemas/employee.schema';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const auditRequestStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const p = join(process.cwd(), 'uploads', 'grc', 'audits');
+    const p = uploadsPath('grc', 'audits');
     if (!existsSync(p)) mkdirSync(p, { recursive: true });
     cb(null, p);
   },

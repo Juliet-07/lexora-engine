@@ -46,6 +46,7 @@ import {
 import { LeaveType } from '../schemas/leave-policy.schema';
 import { resolveBusinessName } from '../../../common/utils/resolve-business-name.util';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 const DEFAULT_CLEARANCE_CHECKLIST: { key: string; label: string }[] = [
   {
     key: 'it_assets',
@@ -1290,7 +1291,7 @@ export class OffboardingService {
 
     const { mkdirSync, existsSync, writeFileSync } = await import('fs');
     const { v4: uuidv4 } = await import('uuid');
-    const dir = join(process.cwd(), 'uploads', 'offboarding', 'certificates');
+    const dir = uploadsPath('offboarding', 'certificates');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     const filename = `${uuidv4()}.pdf`;
     writeFileSync(join(dir, filename), pdfBuffer);
@@ -1356,9 +1357,7 @@ export class OffboardingService {
     }
 
     const filename = record.certificateOfServiceFile.url.split('/').pop();
-    const filePath = join(
-      process.cwd(),
-      'uploads',
+    const filePath = uploadsPath(
       'offboarding',
       'certificates',
       filename as string,

@@ -72,15 +72,10 @@ import {
 import { SendBoardMessageDto, UpdateMyBoardProfileDto } from './dtos/index.dto';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../common/upload/storage-paths';
 const trainingProofStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'grc',
-      'trainings',
-      'proof',
-    );
+    const uploadPath = uploadsPath('grc', 'trainings', 'proof');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },
@@ -97,12 +92,7 @@ const trainingProofStorage = diskStorage({
 // tenant-side flow leaves it optional.
 const boardExpenseReceiptStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'finance',
-      'expense-claims',
-    );
+    const uploadPath = uploadsPath('finance', 'expense-claims');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },

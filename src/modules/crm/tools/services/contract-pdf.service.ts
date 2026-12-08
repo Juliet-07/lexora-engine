@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { ToolContractDocument_ } from '../schemas';
 import { renderRichText } from 'src/common/utils/pdf/render-rich-text.util';
 
+import { resolveStoredPath } from '../../../../common/upload/storage-paths';
 const INK = '#2c2c2c';
 const MUTED = '#777777';
 const RULE = '#dddddd';
@@ -26,13 +27,18 @@ export class ToolContractPdfService {
     title: string,
     letterheadPath: string | null,
   ) {
-    if (letterheadPath && fs.existsSync(letterheadPath)) {
+    // Older records hold an absolute path from before files moved to the
+    // storage root; map it onto the current root.
+    const letterhead = letterheadPath
+      ? resolveStoredPath(letterheadPath)
+      : null;
+    if (letterhead && fs.existsSync(letterhead)) {
       try {
         // Bounded on both axes, not just width — a tall/narrow
         // letterhead image scaled to a fixed width alone could run
         // well past where the body text starts, overlapping it. fit
         // guarantees the image never exceeds this box either way.
-        doc.image(letterheadPath, 50, 30, { fit: [200, 80] });
+        doc.image(letterhead, 50, 30, { fit: [200, 80] });
         doc.x = 50;
         doc.y = 30 + 80 + 15;
       } catch {

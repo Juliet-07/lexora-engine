@@ -52,15 +52,10 @@ import { User, UserDocument } from 'src/modules/auth/schemas';
 import { Model } from 'mongoose';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const documentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'grc',
-      'board-members',
-      'documents',
-    );
+    const uploadPath = uploadsPath('grc', 'board-members', 'documents');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },
@@ -70,13 +65,7 @@ const documentStorage = diskStorage({
 
 const inductionStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(
-      process.cwd(),
-      'uploads',
-      'grc',
-      'board-members',
-      'induction',
-    );
+    const uploadPath = uploadsPath('grc', 'board-members', 'induction');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },

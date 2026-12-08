@@ -33,6 +33,10 @@ import {
   describeDevice,
 } from 'src/common/utils/pdf/deal-signing.util';
 
+import {
+  storagePath,
+  uploadsPath,
+} from '../../../../common/upload/storage-paths';
 // A deal has two independent signing slots: the contract (default) and the
 // term sheet. `kind` picks one everywhere below.
 export type SignKind = 'contract' | 'term_sheet';
@@ -350,7 +354,7 @@ export class DealSigningService {
     const url = b.document?.signedPdfUrl;
     // Once everyone has signed the executed copy is kept as it was.
     if (url) {
-      const path = join(process.cwd(), url.replace(/^\//, ''));
+      const path = storagePath(url);
       if (existsSync(path)) return readFileSync(path);
     }
     return this.signedPdfBuffer(deal, b, businessName, kind);
@@ -437,7 +441,7 @@ export class DealSigningService {
       const folder = 'Executed documents';
       if (!deal.dataRoom.folders.some((f) => f.name === folder))
         deal.dataRoom.folders.push({ name: folder } as any);
-      const path = join(process.cwd(), doc.signedPdfUrl.replace(/^\//, ''));
+      const path = storagePath(doc.signedPdfUrl);
       deal.dataRoom.files.push({
         name: `${doc.name} (Executed).pdf`,
         fileUrl: doc.signedPdfUrl,
@@ -577,7 +581,7 @@ export class DealSigningService {
         'Everyone has signed — the document is executed',
       );
       const pdf = await this.signedPdfBuffer(deal, b, businessName, kind);
-      const dir = join(process.cwd(), 'uploads', 'deals', 'signed');
+      const dir = uploadsPath('deals', 'signed');
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
       const file = `${deal._id}-${Date.now()}.pdf`;
       writeFileSync(join(dir, file), pdf);

@@ -51,9 +51,10 @@ import {
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 const noticeAttachmentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const dir = join(process.cwd(), 'uploads', 'hr', 'notices');
+    const dir = uploadsPath('hr', 'notices');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     cb(null, dir);
   },

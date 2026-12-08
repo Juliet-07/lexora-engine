@@ -49,6 +49,7 @@ import {
 import { buildTextDocumentPdf } from 'src/common/utils/pdf/fund-pdf.util';
 import { lookupTenantCompanyName } from 'src/common/utils/pdf/report-builder.util';
 
+import { resolveStoredPath } from '../../../../common/upload/storage-paths';
 const money = (n: number, cur: string) =>
   `${cur} ${(n ?? 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
@@ -516,9 +517,9 @@ export class FundDocumentService {
       throw new BadRequestException(
         'Only a draft or archived document can be deleted — archive it instead',
       );
-    if (d.file?.path && existsSync(d.file.path)) {
+    if (d.file?.path && existsSync(resolveStoredPath(d.file.path))) {
       try {
-        unlinkSync(d.file.path);
+        unlinkSync(resolveStoredPath(d.file.path));
       } catch {
         /* the record goes regardless */
       }
@@ -535,10 +536,10 @@ export class FundDocumentService {
   ): Promise<{ buffer: Buffer; filename: string; mimeType: string }> {
     const d = await this.getOne(tenantId, fundId, id);
     if (d.file?.path) {
-      if (!existsSync(d.file.path))
+      if (!existsSync(resolveStoredPath(d.file.path)))
         throw new NotFoundException('The file is no longer on the server');
       return {
-        buffer: readFileSync(d.file.path),
+        buffer: readFileSync(resolveStoredPath(d.file.path)),
         filename: d.file.name,
         mimeType: d.file.mimeType,
       };

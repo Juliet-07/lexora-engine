@@ -49,6 +49,7 @@ import {
   vestedShares,
 } from '../utils/ledger.util';
 
+import { privateUploadsPath } from '../../../../common/upload/storage-paths';
 const oid = (v: string | Types.ObjectId) => new Types.ObjectId(String(v));
 const fmt = (n: number) => n.toLocaleString('en-US');
 
@@ -56,9 +57,7 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 // publicly served `uploads/` folder (see main.ts useStaticAssets) so a
 // stored file can never be fetched by guessing a URL — the only way
 // out is the authenticated, logged download endpoint.
-export const SHAREHOLDER_DOC_DIR = join(
-  process.cwd(),
-  'private-uploads',
+export const SHAREHOLDER_DOC_DIR = privateUploadsPath(
   'grc',
   'shareholder-documents',
 );

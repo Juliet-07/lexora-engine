@@ -35,6 +35,7 @@ import {
   RecurrenceRule,
 } from 'src/modules/crm/tools/schemas/calendar.schema';
 
+import { resolveStoredPath } from '../../../../common/upload/storage-paths';
 // ── Recurring tax obligations — shared date/label math used both
 // when an obligation is first created and by
 // TaxObligationReminderService when it rolls the chain forward.
@@ -470,7 +471,8 @@ const toFileUrl = (filePath: string): string => {
 };
 const removeFile = (path?: string | null) => {
   try {
-    if (path && fs.existsSync(path)) fs.unlinkSync(path);
+    if (path && fs.existsSync(resolveStoredPath(path)))
+      fs.unlinkSync(resolveStoredPath(path));
   } catch {
     /* a stale file on disk is not worth failing the request */
   }

@@ -40,12 +40,13 @@ import { CurrentUser, UserTypes } from 'src/common/decorators';
 import { UserType } from 'src/common/interfaces/user-role.enum';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 // ─────────────────────────────────────────────────────────────
 // MULTER CONFIG — saves to ./uploads/onboarding/
 // ─────────────────────────────────────────────────────────────
 
 const uploadStorage = diskStorage({
-  destination: join(process.cwd(), 'uploads', 'onboarding'),
+  destination: uploadsPath('onboarding'),
   filename: (_req, file, cb) => {
     // uuid + original extension → prevents collisions and path traversal
     const safeName = `${uuidv4()}${extname(file.originalname).toLowerCase()}`;

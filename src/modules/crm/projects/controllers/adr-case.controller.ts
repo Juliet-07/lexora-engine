@@ -28,7 +28,7 @@ import { MessageDirection } from '../schemas';
 
 const documentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const p = join(process.cwd(), 'uploads', 'crm', 'adr-cases');
+    const p = uploadsPath('crm', 'adr-cases');
     if (!existsSync(p)) mkdirSync(p, { recursive: true });
     cb(null, p);
   },
@@ -70,6 +70,7 @@ import {
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 @ApiTags('CRM — Projects — ADR (Tenant)')
 @ApiBearerAuth()
 @UserTypes(UserType.TENANT)

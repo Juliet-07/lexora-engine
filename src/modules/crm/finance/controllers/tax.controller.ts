@@ -52,12 +52,13 @@ import {
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 // Same real disk-storage convention used across the app's other
 // upload features — /uploads/{feature}/ with a UUID filename, served
 // back via main.ts's existing /uploads static route.
 const ebmReceiptStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'ebm-receipts');
+    const uploadPath = uploadsPath('ebm-receipts');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },
@@ -87,7 +88,7 @@ const ebmReceiptFileFilter = (
 const taxFilingStorage = diskStorage({
   destination: (req: any, _file, cb) => {
     const tenant = String(req.user?.tenantId || req.user?.sub || 'unknown');
-    const uploadPath = join(process.cwd(), 'uploads', 'tax-filings', tenant);
+    const uploadPath = uploadsPath('tax-filings', tenant);
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },

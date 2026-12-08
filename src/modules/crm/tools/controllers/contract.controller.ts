@@ -78,6 +78,7 @@ import {
   WorkflowModule,
 } from 'src/modules/approvals/guards/workflow-drafter.guard';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 @ApiTags('CRM — Tools — Contracts')
 @ApiBearerAuth()
 @UserTypes(UserType.TENANT)
@@ -644,7 +645,7 @@ export class ContractController {
 // static prefix. ───────────────────────────────────────────────
 const letterheadStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'letterheads');
+    const uploadPath = uploadsPath('letterheads');
     if (!existsSync(uploadPath)) {
       mkdirSync(uploadPath, { recursive: true });
     }

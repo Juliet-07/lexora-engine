@@ -34,9 +34,10 @@ import {
 import { CurrentUser, UserTypes } from 'src/common/decorators';
 import { UserType } from 'src/common/interfaces/user-role.enum';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const documentStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const p = join(process.cwd(), 'uploads', 'crm', 'mandates');
+    const p = uploadsPath('crm', 'mandates');
     if (!existsSync(p)) mkdirSync(p, { recursive: true });
     cb(null, p);
   },

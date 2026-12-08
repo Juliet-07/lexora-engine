@@ -43,6 +43,7 @@ import {
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 // Slides, handouts and reports shared after an event. Kept per tenant
 // under uploads/events and returned as an absolute URL.
 const EVENT_DOC_TYPES: Record<string, string> = {
@@ -306,7 +307,7 @@ export class EventController {
   ) {
     if (!file) throw new BadRequestException('No file was uploaded.');
     const tenant = String(t || u);
-    const dir = join(process.cwd(), 'uploads', 'events', tenant);
+    const dir = uploadsPath('events', tenant);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     const stored = `${randomUUID()}${EVENT_DOC_TYPES[file.mimetype] || extname(file.originalname)}`;
     writeFileSync(join(dir, stored), file.buffer);

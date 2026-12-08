@@ -91,6 +91,10 @@ import {
   BoardNotificationType,
 } from 'src/modules/board/board-notification.event';
 
+import {
+  storagePath,
+  uploadsPath,
+} from '../../../../common/upload/storage-paths';
 const PDFDocument = ((PDFKitImport as any).default ??
   PDFKitImport) as typeof import('pdfkit');
 
@@ -724,7 +728,7 @@ export class MeetingService {
       .filter((d) => d.fileUrl)
       .map((d) => ({
         filename: d.name,
-        path: join(process.cwd(), d.fileUrl as string),
+        path: storagePath(d.fileUrl as string),
       }));
 
     const recipients: { name: string; email: string }[] = meeting.attendees.map(
@@ -860,7 +864,7 @@ export class MeetingService {
 
     const pdfBuffer = await this.generateMinutesPdf(meeting, businessName);
 
-    const dir = join(process.cwd(), 'uploads', 'grc', 'meetings', 'minutes');
+    const dir = uploadsPath('grc', 'meetings', 'minutes');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     const filename = `${meeting._id}-${Date.now()}.pdf`;
     writeFileSync(join(dir, filename), pdfBuffer);
@@ -1824,7 +1828,7 @@ export class MeetingService {
     const chair = await this.resolveChairForReview(tenantId, meeting);
 
     const pdfBuffer = await this.generateMinutesPdf(meeting, businessName);
-    const dir = join(process.cwd(), 'uploads', 'grc', 'meetings', 'minutes');
+    const dir = uploadsPath('grc', 'meetings', 'minutes');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
     const filename = `${meeting._id}-${Date.now()}.pdf`;
     writeFileSync(join(dir, filename), pdfBuffer);

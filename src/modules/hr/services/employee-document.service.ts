@@ -17,6 +17,7 @@ import {
   DocumentUploader,
 } from '../schemas/employee-document.schema';
 
+import { uploadsPath } from '../../../common/upload/storage-paths';
 @Injectable()
 export class EmployeeDocumentService {
   constructor(
@@ -186,11 +187,11 @@ export class EmployeeDocumentService {
 
   private removeFileFromDisk(fileUrl: string): void {
     // fileUrl is stored as "/uploads/employee/documents/<name>" —
-    // strip the leading "/uploads/" since process.cwd() + 'uploads'
+    // strip the leading "/uploads/" since the storage root + 'uploads'
     // is the real base, matching the static-assets setup in main.ts.
     try {
       const relative = fileUrl.replace(/^\/uploads\//, '');
-      const fullPath = join(process.cwd(), 'uploads', relative);
+      const fullPath = uploadsPath(relative);
       if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
     } catch (err) {
       console.error(`Failed to remove file from disk: ${fileUrl}`, err);

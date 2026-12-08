@@ -35,6 +35,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClientNotificationType } from 'src/modules/clients/schemas/client-notification.schema';
 import { LpReportingService } from './fund.service';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const money = (n: number) =>
   (n ?? 0).toLocaleString('en-US', {
@@ -100,7 +101,7 @@ export function storeGeneratedFile(
   ext: string,
   buffer: Buffer,
 ) {
-  const dir = join(process.cwd(), 'uploads', folder, tenantId);
+  const dir = uploadsPath(folder, tenantId);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   const path = join(dir, `${uuidv4()}.${ext}`);
   writeFileSync(path, buffer);

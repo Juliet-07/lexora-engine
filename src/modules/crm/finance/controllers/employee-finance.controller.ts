@@ -30,9 +30,10 @@ import { CreateBillDto, CreateQuoteDto } from '../dtos';
 import { BillPayeeType } from '../schemas';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
+import { uploadsPath } from '../../../../common/upload/storage-paths';
 const billReceiptStorage = diskStorage({
   destination: (_req, _file, cb) => {
-    const uploadPath = join(process.cwd(), 'uploads', 'finance', 'bills');
+    const uploadPath = uploadsPath('finance', 'bills');
     if (!existsSync(uploadPath)) mkdirSync(uploadPath, { recursive: true });
     cb(null, uploadPath);
   },
