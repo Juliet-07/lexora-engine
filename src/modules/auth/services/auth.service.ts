@@ -183,6 +183,8 @@ export class AuthService {
     }
 
     let hierarchyRole: string | null = null;
+    // A Manager who also acts as their team's Head of Department.
+    let actsAsHod = false;
     let employeeProfileId: string | null = null;
 
     if (
@@ -191,9 +193,10 @@ export class AuthService {
     ) {
       const employee = await this.employeeModel
         .findOne({ userId: updatedUser._id })
-        .select('hierarchyRole')
+        .select('hierarchyRole actsAsHod')
         .lean();
       hierarchyRole = employee?.hierarchyRole ?? null;
+      actsAsHod = !!employee?.actsAsHod;
       employeeProfileId = employee
         ? (employee._id as Types.ObjectId).toString()
         : null;
@@ -221,6 +224,7 @@ export class AuthService {
       tokens,
       ...(kycContext && { kycContext }),
       ...(hierarchyRole && { hierarchyRole }),
+      ...(actsAsHod && { actsAsHod }),
       ...(employeeProfileId && { employeeProfileId }),
       accessibleModules,
     };

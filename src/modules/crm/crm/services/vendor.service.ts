@@ -293,13 +293,14 @@ export class VendorService {
         tenantId: new Types.ObjectId(tenantId),
         hierarchyRole: { $in: ELIGIBLE_APPROVER_ROLES },
       })
-      .select('firstName lastName jobTitle hierarchyRole userId')
+      .select('firstName lastName jobTitle hierarchyRole actsAsHod userId')
       .lean();
     return employees.map((e: any) => ({
       employeeId: String(e._id),
       name: `${e.firstName} ${e.lastName}`.trim(),
       jobTitle: e.jobTitle,
       hierarchyRole: e.hierarchyRole,
+      actsAsHod: !!e.actsAsHod,
     }));
   }
 

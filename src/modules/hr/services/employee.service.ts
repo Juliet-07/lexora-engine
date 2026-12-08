@@ -7,6 +7,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { createWithEmployeeNumber } from '../utils/employee-number.util';
+import { HOD_FILTER, isHeadOfDepartment } from '../utils/hierarchy.util';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
@@ -155,10 +156,10 @@ export class EmployeeService {
     const hods = await this.employeeModel
       .find({
         tenantId: tId,
-        hierarchyRole: EmployeeHierarchyRole.HEAD_OF_DEPARTMENT,
+        ...HOD_FILTER, // a real HoD, or a Manager acting as one
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
-      .select('teamId firstName lastName jobTitle')
+      .select('teamId firstName lastName jobTitle hierarchyRole actsAsHod')
       .lean();
     const hodMap = hods.reduce(
       (m, h: any) => {
@@ -179,6 +180,8 @@ export class EmployeeService {
               firstName: hod.firstName,
               lastName: hod.lastName,
               jobTitle: hod.jobTitle,
+              // true when this is a Manager standing in as the HoD
+              actsAsHod: hod.hierarchyRole !== 'head_of_department',
             }
           : null,
       };
@@ -362,10 +365,15 @@ export class EmployeeService {
     return this.employeeModel
       .find({
         tenantId: new Types.ObjectId(tenantId),
-        hierarchyRole: role,
+        // "Head of Department" includes a Manager acting as one.
+        ...(role === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT
+          ? HOD_FILTER
+          : { hierarchyRole: role }),
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
-      .select('firstName lastName jobTitle employeeNumber teamId')
+      .select(
+        'firstName lastName jobTitle employeeNumber teamId hierarchyRole actsAsHod',
+      )
       .sort({ firstName: 1 })
       .lean() as any;
   }
@@ -498,13 +506,27 @@ export class EmployeeService {
 
     // ── Validate hierarchy role + reporting relationship ─────
     const hierarchyRole = dto.hierarchyRole ?? EmployeeHierarchyRole.REGULAR;
+    // A Manager can stand in as the team's Head of Department — for lean
+    // organisations that have no separate HOD.
+    const actsAsHod = !!dto.actsAsHod;
     let reportsToManagerId: Types.ObjectId | null = null;
     let reportsToTenantId: Types.ObjectId | null = null;
 
-    if (hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT) {
+    if (actsAsHod && hierarchyRole !== EmployeeHierarchyRole.MANAGER) {
+      throw new BadRequestException(
+        'Only a Manager can act as Head of Department.',
+      );
+    }
+
+    if (
+      hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT ||
+      actsAsHod
+    ) {
       if (dto.reportsToManagerId) {
         throw new BadRequestException(
-          'A Head of Department does not report to another employee — leave reportsToManagerId unset.',
+          actsAsHod
+            ? 'A Manager acting as Head of Department does not report to another employee — leave reportsToManagerId unset.'
+            : 'A Head of Department does not report to another employee — leave reportsToManagerId unset.',
         );
       }
       if (!dto.teamId) {
@@ -513,33 +535,18 @@ export class EmployeeService {
         );
       }
 
-      // ── One active HoD per team — confirmed invariant ──
-      const existingHod = await this.employeeModel.findOne({
-        tenantId: tId,
-        teamId: new Types.ObjectId(dto.teamId),
-        hierarchyRole: EmployeeHierarchyRole.HEAD_OF_DEPARTMENT,
-        employmentStatus: { $nin: ['terminated', 'resigned'] },
-      });
-      if (existingHod) {
-        throw new ConflictException(
-          `${existingHod.firstName} ${existingHod.lastName} is already the Head of Department for this team. Terminate/reassign them first, or choose a different team.`,
-        );
-      }
+      // ── One head per team — a real HoD or an acting one ──
+      await this.assertTeamHasNoHead(tId, dto.teamId);
 
       reportsToTenantId = tId;
     } else {
       if (!dto.reportsToManagerId) {
         throw new BadRequestException(
           hierarchyRole === EmployeeHierarchyRole.MANAGER
-            ? 'A Manager must report to a Head of Department.'
+            ? 'A Manager must report to a Head of Department — or tick "Acts as Head of Department" if the team has none.'
             : 'An employee must report to a Manager.',
         );
       }
-
-      const expectedRole =
-        hierarchyRole === EmployeeHierarchyRole.MANAGER
-          ? EmployeeHierarchyRole.HEAD_OF_DEPARTMENT
-          : EmployeeHierarchyRole.MANAGER;
 
       const target = await this.employeeModel.findOne({
         _id: new Types.ObjectId(dto.reportsToManagerId),
@@ -549,7 +556,13 @@ export class EmployeeService {
       if (!target) {
         throw new NotFoundException('The selected manager/HoD was not found.');
       }
-      if (target.hierarchyRole !== expectedRole) {
+      // A Manager reports to a HoD (real or acting); everyone else to a
+      // Manager — which includes a Manager who is acting as the HoD.
+      const targetOk =
+        hierarchyRole === EmployeeHierarchyRole.MANAGER
+          ? isHeadOfDepartment(target)
+          : target.hierarchyRole === EmployeeHierarchyRole.MANAGER;
+      if (!targetOk) {
         throw new BadRequestException(
           hierarchyRole === EmployeeHierarchyRole.MANAGER
             ? 'The selected person is not a Head of Department.'
@@ -616,6 +629,7 @@ export class EmployeeService {
         employeeNumber,
         jobTitle: dto.jobTitle,
         hierarchyRole,
+        actsAsHod,
         reportsToManagerId,
         reportsToTenantId,
         employmentType: dto.employmentType ?? 'full_time',
@@ -1110,7 +1124,8 @@ export class EmployeeService {
 
     if (
       dto.hierarchyRole !== undefined ||
-      dto.reportsToManagerId !== undefined
+      dto.reportsToManagerId !== undefined ||
+      dto.actsAsHod !== undefined
     ) {
       const current = await this.employeeModel.findOne({
         _id: employeeId,
@@ -1133,10 +1148,41 @@ export class EmployeeService {
         );
       }
 
-      if (newRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT) {
+      // A Manager may act as the team's Head of Department; nobody else can.
+      if (dto.actsAsHod && newRole !== EmployeeHierarchyRole.MANAGER) {
+        throw new BadRequestException(
+          'Only a Manager can act as Head of Department.',
+        );
+      }
+      const newActsAsHod =
+        newRole === EmployeeHierarchyRole.MANAGER
+          ? (dto.actsAsHod ?? !!current.actsAsHod)
+          : false;
+
+      if (
+        newRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT ||
+        newActsAsHod
+      ) {
         if (dto.reportsToManagerId) {
           throw new BadRequestException(
             'A Head of Department does not report to another employee.',
+          );
+        }
+        if (!newTeamId) {
+          throw new BadRequestException(
+            'A Head of Department must be assigned to a team (the department they head).',
+          );
+        }
+        // One head per team. Skipped for someone who already is this team's
+        // head and is just being re-saved.
+        const alreadyHeadOfThisTeam =
+          isHeadOfDepartment(current) &&
+          current.teamId?.toString() === newTeamId;
+        if (!alreadyHeadOfThisTeam) {
+          await this.assertTeamHasNoHead(
+            new Types.ObjectId(tenantId),
+            newTeamId,
+            current._id as Types.ObjectId,
           );
         }
         update.reportsToManagerId = null;
@@ -1147,21 +1193,23 @@ export class EmployeeService {
         if (!targetId) {
           throw new BadRequestException(
             newRole === EmployeeHierarchyRole.MANAGER
-              ? 'A Manager must report to a Head of Department.'
+              ? 'A Manager must report to a Head of Department — or tick "Acts as Head of Department" if the team has none.'
               : 'An employee must report to a Manager.',
           );
         }
-
-        const expectedRole =
-          newRole === EmployeeHierarchyRole.MANAGER
-            ? EmployeeHierarchyRole.HEAD_OF_DEPARTMENT
-            : EmployeeHierarchyRole.MANAGER;
 
         const target = await this.employeeModel.findOne({
           _id: new Types.ObjectId(targetId),
           tenantId: new Types.ObjectId(tenantId),
         });
-        if (!target || target.hierarchyRole !== expectedRole) {
+        // A Manager reports to a HoD (real or acting); everyone else to a
+        // Manager — including a Manager acting as the HoD.
+        const targetOk =
+          !!target &&
+          (newRole === EmployeeHierarchyRole.MANAGER
+            ? isHeadOfDepartment(target)
+            : target.hierarchyRole === EmployeeHierarchyRole.MANAGER);
+        if (!target || !targetOk) {
           throw new BadRequestException(
             newRole === EmployeeHierarchyRole.MANAGER
               ? 'The selected person is not a Head of Department.'
@@ -1178,6 +1226,7 @@ export class EmployeeService {
         update.reportsToTenantId = null;
       }
 
+      update.actsAsHod = newActsAsHod;
       update.hierarchyRole = newRole;
     }
 
@@ -1780,7 +1829,7 @@ export class EmployeeService {
     });
     if (!hod) throw new NotFoundException('Employee profile not found');
 
-    if (hod.hierarchyRole !== EmployeeHierarchyRole.HEAD_OF_DEPARTMENT) {
+    if (!isHeadOfDepartment(hod)) {
       throw new BadRequestException(
         'Only a Head of Department has a department tree.',
       );
@@ -1992,6 +2041,33 @@ export class EmployeeService {
     pass += special.charAt(Math.floor(Math.random() * special.length));
     pass += Math.floor(Math.random() * 9);
     return pass;
+  }
+
+  /**
+   * A team has one head: a real Head of Department OR a Manager acting as one.
+   * Throws if the team already has one (other than `exceptEmployeeId`).
+   */
+  private async assertTeamHasNoHead(
+    tenantId: Types.ObjectId,
+    teamId: string,
+    exceptEmployeeId?: Types.ObjectId | string,
+  ): Promise<void> {
+    const existing = await this.employeeModel.findOne({
+      tenantId,
+      teamId: new Types.ObjectId(teamId),
+      ...HOD_FILTER,
+      employmentStatus: { $nin: ['terminated', 'resigned'] },
+      ...(exceptEmployeeId && {
+        _id: { $ne: new Types.ObjectId(exceptEmployeeId.toString()) },
+      }),
+    });
+    if (!existing) return;
+    const name = `${existing.firstName} ${existing.lastName}`;
+    throw new ConflictException(
+      existing.hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT
+        ? `${name} is already the Head of Department for this team. Terminate/reassign them first, or choose a different team.`
+        : `${name} is already acting as Head of Department for this team. Turn that off for them first, or choose a different team.`,
+    );
   }
 
   private async reassignDirectReports(

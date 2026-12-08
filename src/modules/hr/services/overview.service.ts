@@ -1,3 +1,4 @@
+import { isHeadOfDepartment } from '../utils/hierarchy.util';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -76,7 +77,7 @@ export class HrOverviewService {
             ],
           },
         })
-        .select('_id teamId firstName lastName hierarchyRole')
+        .select('_id teamId firstName lastName hierarchyRole actsAsHod')
         .lean(),
       this.jobOpeningModel
         .find({ tenantId: tId, status: { $ne: JobOpeningStatus.FILLED } })
@@ -125,9 +126,7 @@ export class HrOverviewService {
         const managers = teamEmployees.filter(
           (e) => e.hierarchyRole === EmployeeHierarchyRole.MANAGER,
         ).length;
-        const hod = teamEmployees.find(
-          (e) => e.hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT,
-        );
+        const hod = teamEmployees.find((e) => isHeadOfDepartment(e));
 
         const reviewedEmployees = teamEmployees.filter((e) =>
           everReviewedIds.has((e._id as Types.ObjectId).toString()),

@@ -148,6 +148,14 @@ export class CreateEmployeeDto {
   reportsToManagerId?: string;
 
   @ApiPropertyOptional({
+    description:
+      "Manager only: this manager also acts as the team's Head of Department (for organisations with no separate HOD). They then report to the organisation, not to an HOD.",
+  })
+  @IsOptional()
+  @IsBoolean()
+  actsAsHod?: boolean;
+
+  @ApiPropertyOptional({
     enum: EmploymentType,
     default: EmploymentType.FULL_TIME,
   })

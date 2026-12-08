@@ -1,3 +1,4 @@
+import { HOD_FILTER, isHeadOfDepartment } from '../utils/hierarchy.util';
 import {
   Injectable,
   NotFoundException,
@@ -106,7 +107,7 @@ export class PerformanceReviewService {
   ): Promise<PerformanceReviewDocument & Record<string, unknown>> {
     const employee = await this.employeeModel
       .findById(review.employeeId)
-      .select('hierarchyRole employmentStatus probationEndDate')
+      .select('hierarchyRole actsAsHod employmentStatus probationEndDate')
       .lean();
     const plain =
       typeof (review as any).toObject === 'function'
@@ -115,6 +116,7 @@ export class PerformanceReviewService {
     return {
       ...plain,
       subjectHierarchyRole: employee?.hierarchyRole ?? null,
+      subjectActsAsHod: !!employee?.actsAsHod,
       employeeEmploymentStatus: employee?.employmentStatus ?? null,
       probationEndDate: employee?.probationEndDate ?? null,
     };
@@ -127,7 +129,7 @@ export class PerformanceReviewService {
     const employeeIds = reviews.map((r) => r.employeeId);
     const employees = await this.employeeModel
       .find({ _id: { $in: employeeIds } })
-      .select('hierarchyRole employmentStatus probationEndDate')
+      .select('hierarchyRole actsAsHod employmentStatus probationEndDate')
       .lean();
     const byId = new Map(employees.map((e) => [e._id.toString(), e]));
     return reviews.map((r) => {
@@ -137,6 +139,7 @@ export class PerformanceReviewService {
       return {
         ...plain,
         subjectHierarchyRole: employee?.hierarchyRole ?? null,
+        subjectActsAsHod: !!employee?.actsAsHod,
         employeeEmploymentStatus: employee?.employmentStatus ?? null,
         probationEndDate: employee?.probationEndDate ?? null,
       };
@@ -561,7 +564,7 @@ export class PerformanceReviewService {
     const hod = await this.employeeModel.findOne({
       userId: new Types.ObjectId(hodUserId),
     });
-    if (!hod || hod.hierarchyRole !== 'head_of_department') return [];
+    if (!hod || !isHeadOfDepartment(hod)) return [];
 
     const managerIds = await this.employeeModel
       .find({ reportsToManagerId: hod._id })
@@ -601,7 +604,7 @@ export class PerformanceReviewService {
     const hodIds = await this.employeeModel
       .find({
         reportsToTenantId: new Types.ObjectId(tenantUserId),
-        hierarchyRole: 'head_of_department',
+        ...HOD_FILTER, // a real HoD, or a Manager acting as one
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
       .distinct('_id');
@@ -702,7 +705,7 @@ export class PerformanceReviewService {
       throw new NotFoundException('The employee on this review was not found.');
     }
 
-    if (subject.hierarchyRole === 'head_of_department') {
+    if (isHeadOfDepartment(subject)) {
       const isTheirTenant =
         subject.reportsToTenantId &&
         subject.reportsToTenantId.toString() === callerUserId;

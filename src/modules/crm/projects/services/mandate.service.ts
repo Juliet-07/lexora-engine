@@ -1,4 +1,8 @@
 import {
+  HOD_FILTER,
+  isHeadOfDepartment,
+} from '../../../hr/utils/hierarchy.util';
+import {
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -26,7 +30,6 @@ import { User, UserDocument } from '../../../auth/schemas/user.schema';
 import {
   Employee,
   EmployeeDocument,
-  EmployeeHierarchyRole,
   HrTeam,
   HrTeamDocument,
 } from '../../../hr/schemas';
@@ -120,7 +123,7 @@ export class MandateService {
       .find({
         tenantId,
         teamId: { $in: ids.map((i) => new Types.ObjectId(i)) },
-        hierarchyRole: EmployeeHierarchyRole.HEAD_OF_DEPARTMENT,
+        ...HOD_FILTER, // a real HoD, or a Manager acting as one
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
       .select('teamId userId firstName lastName')
@@ -155,14 +158,14 @@ export class MandateService {
         teamId: m.teamId,
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
-      .select('firstName lastName jobTitle hierarchyRole')
+      .select('firstName lastName jobTitle hierarchyRole actsAsHod')
       .sort({ firstName: 1 })
       .lean();
     return (members as any[]).map((e) => ({
       _id: String(e._id),
       name: `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim(),
       jobTitle: e.jobTitle ?? '',
-      isHod: e.hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT,
+      isHod: isHeadOfDepartment(e),
     }));
   }
 

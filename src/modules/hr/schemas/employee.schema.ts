@@ -217,6 +217,12 @@ export class Employee {
   })
   hierarchyRole: EmployeeHierarchyRole;
 
+  // A Manager who also acts as their team's Head of Department — for lean
+  // organisations with no separate HOD. Only meaningful when hierarchyRole
+  // is MANAGER. See utils/hierarchy.util.ts.
+  @Prop({ default: false })
+  actsAsHod: boolean;
+
   @Prop({ enum: EmploymentType, default: EmploymentType.FULL_TIME })
   employmentType: EmploymentType;
 

@@ -1,3 +1,4 @@
+import { HOD_FILTER, isHeadOfDepartment } from '../utils/hierarchy.util';
 import {
   Injectable,
   NotFoundException,
@@ -167,7 +168,7 @@ export class DisputeService {
     respondentIds: string[],
   ): Promise<'manager' | 'tenant'> {
     if (
-      complainant.hierarchyRole === 'head_of_department' ||
+      isHeadOfDepartment(complainant) ||
       complainant.hierarchyRole === 'manager'
     ) {
       return 'tenant';
@@ -184,7 +185,7 @@ export class DisputeService {
 
     const namedHod = await this.employeeModel.exists({
       _id: { $in: respondentIds.map((id) => new Types.ObjectId(id)) },
-      hierarchyRole: 'head_of_department',
+      ...HOD_FILTER, // includes a Manager acting as Head of Department
     });
     return namedHod ? 'tenant' : 'manager';
   }
@@ -286,7 +287,7 @@ export class DisputeService {
     const employees = await this.employeeModel
       .find({ _id: { $in: allSubjectIds } })
       .select(
-        'firstName lastName jobTitle hierarchyRole teamId reportsToManagerId',
+        'firstName lastName jobTitle hierarchyRole actsAsHod teamId reportsToManagerId',
       )
       .lean();
 
@@ -323,6 +324,7 @@ export class DisputeService {
             lastName: e.lastName,
             jobTitle: e.jobTitle,
             hierarchyRole: e.hierarchyRole,
+            actsAsHod: !!(e as any).actsAsHod,
             department: (e as any).teamId?.name ?? null,
             managerName: manager
               ? `${manager.firstName} ${manager.lastName}`
@@ -834,7 +836,7 @@ export class DisputeService {
       throw new ForbiddenException('Employee profile not found.');
     }
     const managerId = (manager._id as Types.ObjectId).toString();
-    const isHod = manager.hierarchyRole === 'head_of_department';
+    const isHod = isHeadOfDepartment(manager);
 
     const dispute = await this.disputeModel
       .findOne({
@@ -877,7 +879,7 @@ export class DisputeService {
     if (!isHod && respondentIds.length > 0) {
       const seniors = await this.employeeModel.exists({
         _id: { $in: respondentIds.map((r: string) => new Types.ObjectId(r)) },
-        hierarchyRole: 'head_of_department',
+        ...HOD_FILTER,
       });
       const mySuperiors = await this.getSuperiorIds(manager);
       if (
@@ -1658,7 +1660,7 @@ export class DisputeService {
     const hod = await this.employeeModel.findOne({
       userId: new Types.ObjectId(hodUserId),
     });
-    if (!hod || hod.hierarchyRole !== 'head_of_department') return [];
+    if (!hod || !isHeadOfDepartment(hod)) return [];
 
     // Two-hop: managers under HoD, then everyone under those managers
     const allDepartmentIds = await this.getSubordinateIds(hod, 2);

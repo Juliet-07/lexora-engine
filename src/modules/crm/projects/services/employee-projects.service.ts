@@ -1,3 +1,4 @@
+import { isHeadOfDepartment } from '../../../hr/utils/hierarchy.util';
 import {
   Injectable,
   NotFoundException,
@@ -23,11 +24,7 @@ import {
   LitigationCaseDocument,
   LitigationTimelineSource,
 } from '../schemas';
-import {
-  Employee,
-  EmployeeDocument,
-  EmployeeHierarchyRole,
-} from 'src/modules/hr/schemas';
+import { Employee, EmployeeDocument } from 'src/modules/hr/schemas';
 import {
   UpdateMyTaskDto,
   CreateManagerTaskDto,
@@ -69,7 +66,7 @@ export class MyProjectsService {
   private isManagerOf(employee: any, mandate: any): boolean {
     return (
       !!employee &&
-      employee.hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT &&
+      isHeadOfDepartment(employee) &&
       !!employee.teamId &&
       !!mandate.teamId &&
       String(employee.teamId) === String(mandate.teamId)
@@ -132,9 +129,7 @@ export class MyProjectsService {
     // A Head of Department also sees every mandate assigned to their
     // team — they manage it and assign its work, even before they hold a
     // task on it themselves.
-    const managesTeam =
-      employee.hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT &&
-      employee.teamId;
+    const managesTeam = isHeadOfDepartment(employee) && employee.teamId;
     const rows = await this.mandateModel
       .find({
         tenantId: tId,

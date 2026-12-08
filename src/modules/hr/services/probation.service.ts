@@ -1,3 +1,4 @@
+import { isHeadOfDepartment } from '../utils/hierarchy.util';
 import {
   Injectable,
   NotFoundException,
@@ -288,7 +289,7 @@ export class ProbationService {
     const subject = await this.employeeModel.findById(employeeId);
     if (!subject) throw new NotFoundException('Employee not found.');
 
-    if (subject.hierarchyRole === 'head_of_department') {
+    if (isHeadOfDepartment(subject)) {
       const isTheirTenant =
         subject.reportsToTenantId &&
         subject.reportsToTenantId.toString() === managerUserId;

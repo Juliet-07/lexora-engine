@@ -1,3 +1,4 @@
+import { HOD_FILTER } from '../../../hr/utils/hierarchy.util';
 import {
   Injectable,
   NotFoundException,
@@ -45,7 +46,6 @@ import { HrTeam, HrTeamDocument } from 'src/modules/hr/schemas';
 import {
   Employee,
   EmployeeDocument,
-  EmployeeHierarchyRole,
 } from 'src/modules/hr/schemas/employee.schema';
 
 @Injectable()
@@ -81,7 +81,7 @@ export class AuditService {
       .findOne({
         tenantId: tId,
         teamId: team._id,
-        hierarchyRole: EmployeeHierarchyRole.HEAD_OF_DEPARTMENT,
+        ...HOD_FILTER, // a real HoD, or a Manager acting as one
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
       .select('firstName lastName')
