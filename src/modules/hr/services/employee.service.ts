@@ -7,7 +7,13 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { createWithEmployeeNumber } from '../utils/employee-number.util';
-import { HOD_FILTER, isHeadOfDepartment } from '../utils/hierarchy.util';
+import {
+  HOD_FILTER,
+  headsOfTeamsFilter,
+  isHeadOfDepartment,
+  ledTeamIds,
+  leadsTeam,
+} from '../utils/hierarchy.util';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
@@ -159,11 +165,14 @@ export class EmployeeService {
         ...HOD_FILTER, // a real HoD, or a Manager acting as one
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
-      .select('teamId firstName lastName jobTitle hierarchyRole actsAsHod')
+      .select(
+        'teamId additionalTeamIds firstName lastName jobTitle hierarchyRole actsAsHod',
+      )
       .lean();
+    // A head leads their own team and any additional teams they were given.
     const hodMap = hods.reduce(
       (m, h: any) => {
-        if (h.teamId) m[h.teamId.toString()] = h;
+        for (const id of ledTeamIds(h)) m[id] = h;
         return m;
       },
       {} as Record<string, any>,
@@ -182,6 +191,8 @@ export class EmployeeService {
               jobTitle: hod.jobTitle,
               // true when this is a Manager standing in as the HoD
               actsAsHod: hod.hierarchyRole !== 'head_of_department',
+              // true when this person heads more than one team
+              leadsMultipleTeams: ledTeamIds(hod).length > 1,
             }
           : null,
       };
@@ -227,6 +238,14 @@ export class EmployeeService {
       _id: teamId,
       tenantId: new Types.ObjectId(tenantId),
     });
+    // Nobody keeps a deleted team in their "also leads" list.
+    await this.employeeModel.updateMany(
+      {
+        tenantId: new Types.ObjectId(tenantId),
+        additionalTeamIds: new Types.ObjectId(teamId),
+      },
+      { $pull: { additionalTeamIds: new Types.ObjectId(teamId) } },
+    );
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -372,7 +391,7 @@ export class EmployeeService {
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
       .select(
-        'firstName lastName jobTitle employeeNumber teamId hierarchyRole actsAsHod',
+        'firstName lastName jobTitle employeeNumber teamId additionalTeamIds hierarchyRole actsAsHod',
       )
       .sort({ firstName: 1 })
       .lean() as any;
@@ -575,16 +594,28 @@ export class EmployeeService {
           'A team must be selected — it must match the team of the manager/HoD being reported to.',
         );
       }
-      if (target.teamId?.toString() !== dto.teamId) {
+      // The manager/HoD must lead the selected team — as their own team or
+      // as one of the extra teams they also lead.
+      if (!leadsTeam(target, dto.teamId)) {
         throw new BadRequestException(
           hierarchyRole === EmployeeHierarchyRole.MANAGER
-            ? 'This Head of Department belongs to a different team than the one selected.'
-            : 'This Manager belongs to a different team than the one selected.',
+            ? 'This Head of Department does not lead the team selected.'
+            : 'This Manager does not lead the team selected.',
         );
       }
 
       reportsToManagerId = target._id as Types.ObjectId;
     }
+
+    // ── Extra teams this Manager / HoD also leads ────────────
+    const additionalTeamIds = await this.resolveAdditionalTeams({
+      tenantId: tId,
+      role: hierarchyRole,
+      isHead:
+        hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT || actsAsHod,
+      teamId: dto.teamId,
+      requested: dto.additionalTeamIds,
+    });
 
     // ── Create portal User account ───────────────────────────
     // Employees log into the TENANT app — UserType.EMPLOYEE
@@ -613,6 +644,7 @@ export class EmployeeService {
       (employeeNumber) => ({
         tenantId: tId,
         teamId: dto.teamId ? new Types.ObjectId(dto.teamId) : null,
+        additionalTeamIds,
         locationId: dto.locationId ? new Types.ObjectId(dto.locationId) : null,
         userId: user._id,
         firstName: dto.firstName,
@@ -996,6 +1028,8 @@ export class EmployeeService {
     dto: UpdateEmployeeDto,
   ): Promise<EmployeeDocument> {
     const update: any = { ...dto };
+    // Validated and converted below; never written straight from the request.
+    delete update.additionalTeamIds;
     if (dto.startDate) update.startDate = new Date(dto.startDate);
     if (dto.endDate) update.endDate = new Date(dto.endDate);
     if (dto.dateOfBirth) update.dateOfBirth = new Date(dto.dateOfBirth);
@@ -1216,9 +1250,9 @@ export class EmployeeService {
               : 'The selected person is not a Manager.',
           );
         }
-        if (target.teamId?.toString() !== newTeamId) {
+        if (!leadsTeam(target, newTeamId)) {
           throw new BadRequestException(
-            'The selected manager/HoD belongs to a different team.',
+            'The selected manager/HoD does not lead this team.',
           );
         }
 
@@ -1228,6 +1262,70 @@ export class EmployeeService {
 
       update.actsAsHod = newActsAsHod;
       update.hierarchyRole = newRole;
+    }
+
+    // ── Extra teams this Manager / HoD also leads ────────────
+    if (
+      dto.additionalTeamIds !== undefined ||
+      dto.teamId !== undefined ||
+      dto.hierarchyRole !== undefined ||
+      dto.actsAsHod !== undefined
+    ) {
+      const tId = new Types.ObjectId(tenantId);
+      const cur = await this.employeeModel.findOne({
+        _id: employeeId,
+        tenantId: tId,
+      });
+      if (!cur) throw new NotFoundException('Employee not found');
+
+      const newRole: EmployeeHierarchyRole =
+        update.hierarchyRole ?? cur.hierarchyRole;
+      const newActsAsHod: boolean = update.actsAsHod ?? !!cur.actsAsHod;
+      const newTeamId = (update.teamId ?? cur.teamId)?.toString() ?? null;
+      const canLeadMore =
+        newRole === EmployeeHierarchyRole.MANAGER ||
+        newRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT;
+      const explicit = dto.additionalTeamIds !== undefined;
+      const existing = (cur.additionalTeamIds ?? []).map((t) => t.toString());
+
+      // Someone who is no longer a Manager / HoD simply stops leading extra
+      // teams; asking for extra teams for them is an error (see resolve…).
+      const requested = explicit
+        ? dto.additionalTeamIds
+        : canLeadMore
+          ? existing
+          : [];
+
+      const resolved = await this.resolveAdditionalTeams({
+        tenantId: tId,
+        role: newRole,
+        isHead:
+          newRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT || newActsAsHod,
+        teamId: newTeamId,
+        requested,
+        exceptEmployeeId: cur._id as Types.ObjectId,
+      });
+
+      // Don't let a team be dropped while people there still report to this
+      // person — they would be left without a manager.
+      const keep = new Set(resolved.map((t) => t.toString()));
+      if (newTeamId) keep.add(newTeamId);
+      const dropped = existing.filter((t) => !keep.has(t));
+      if (dropped.length > 0) {
+        const stranded = await this.employeeModel.countDocuments({
+          tenantId: tId,
+          reportsToManagerId: cur._id,
+          teamId: { $in: dropped.map((t) => new Types.ObjectId(t)) },
+          employmentStatus: { $nin: ['terminated', 'resigned'] },
+        });
+        if (stranded > 0) {
+          throw new BadRequestException(
+            `Cannot stop leading ${dropped.length === 1 ? 'that team' : 'those teams'} — ${stranded} employee(s) there still report to this person. Reassign them first.`,
+          );
+        }
+      }
+
+      update.additionalTeamIds = resolved;
     }
 
     const employee = await this.employeeModel
@@ -1839,7 +1937,8 @@ export class EmployeeService {
       .find({
         tenantId: hod.tenantId,
         reportsToManagerId: hod._id,
-        teamId: hod.teamId,
+        // every team this head leads, not only their own
+        teamId: { $in: ledTeamIds(hod).map((t) => new Types.ObjectId(t)) },
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
       .populate('teamId', 'name')
@@ -1856,7 +1955,7 @@ export class EmployeeService {
       .find({
         tenantId: hod.tenantId,
         reportsToManagerId: { $in: managerIds },
-        teamId: hod.teamId, // ADDED: same reasoning
+        teamId: { $in: ledTeamIds(hod).map((t) => new Types.ObjectId(t)) }, // same reasoning
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
       .populate('teamId', 'name')
@@ -2051,11 +2150,12 @@ export class EmployeeService {
     tenantId: Types.ObjectId,
     teamId: string,
     exceptEmployeeId?: Types.ObjectId | string,
+    teamLabel = 'this team',
   ): Promise<void> {
+    // Includes a head who leads this team as one of their additional teams.
     const existing = await this.employeeModel.findOne({
       tenantId,
-      teamId: new Types.ObjectId(teamId),
-      ...HOD_FILTER,
+      ...headsOfTeamsFilter([teamId]),
       employmentStatus: { $nin: ['terminated', 'resigned'] },
       ...(exceptEmployeeId && {
         _id: { $ne: new Types.ObjectId(exceptEmployeeId.toString()) },
@@ -2065,9 +2165,68 @@ export class EmployeeService {
     const name = `${existing.firstName} ${existing.lastName}`;
     throw new ConflictException(
       existing.hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT
-        ? `${name} is already the Head of Department for this team. Terminate/reassign them first, or choose a different team.`
-        : `${name} is already acting as Head of Department for this team. Turn that off for them first, or choose a different team.`,
+        ? `${name} is already the Head of Department for ${teamLabel}. Terminate/reassign them first, or choose a different team.`
+        : `${name} is already acting as Head of Department for ${teamLabel}. Turn that off for them first, or choose a different team.`,
     );
+  }
+
+  /**
+   * Validates the extra teams a Manager / Head of Department also leads and
+   * returns them as ObjectIds (own team removed, duplicates removed).
+   *
+   *  - only a Manager or HoD can lead extra teams;
+   *  - the person needs their own team first;
+   *  - every team must exist in this tenant;
+   *  - for a head (HoD, or Manager acting as one) none of those teams may
+   *    already have a different head.
+   */
+  private async resolveAdditionalTeams(opts: {
+    tenantId: Types.ObjectId;
+    role: EmployeeHierarchyRole;
+    isHead: boolean;
+    teamId?: string | null;
+    requested?: string[];
+    exceptEmployeeId?: Types.ObjectId | string;
+  }): Promise<Types.ObjectId[]> {
+    const wanted = [...new Set((opts.requested ?? []).map(String))].filter(
+      (id) => id !== opts.teamId,
+    );
+    if (wanted.length === 0) return [];
+
+    if (
+      opts.role !== EmployeeHierarchyRole.MANAGER &&
+      opts.role !== EmployeeHierarchyRole.HEAD_OF_DEPARTMENT
+    ) {
+      throw new BadRequestException(
+        'Only a Manager or Head of Department can lead more than one team.',
+      );
+    }
+    if (!opts.teamId) {
+      throw new BadRequestException(
+        "Select this person's own team before adding other teams they lead.",
+      );
+    }
+
+    const ids = wanted.map((id) => new Types.ObjectId(id));
+    const teams = await this.teamModel
+      .find({ _id: { $in: ids }, tenantId: opts.tenantId })
+      .select('name')
+      .lean();
+    if (teams.length !== ids.length) {
+      throw new NotFoundException('One of the selected teams was not found.');
+    }
+
+    if (opts.isHead) {
+      for (const team of teams) {
+        await this.assertTeamHasNoHead(
+          opts.tenantId,
+          String(team._id),
+          opts.exceptEmployeeId,
+          `the team "${team.name}"`,
+        );
+      }
+    }
+    return ids;
   }
 
   private async reassignDirectReports(

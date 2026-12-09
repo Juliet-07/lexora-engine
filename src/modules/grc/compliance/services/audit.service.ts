@@ -1,4 +1,4 @@
-import { HOD_FILTER } from '../../../hr/utils/hierarchy.util';
+import { headsOfTeamsFilter } from '../../../hr/utils/hierarchy.util';
 import {
   Injectable,
   NotFoundException,
@@ -81,8 +81,9 @@ export class AuditService {
     const hod = await this.employeeModel
       .findOne({
         tenantId: tId,
-        teamId: team._id,
-        ...HOD_FILTER, // a real HoD, or a Manager acting as one
+        // a real HoD or a Manager acting as one — including one who leads
+        // this team as an additional team
+        ...headsOfTeamsFilter([team._id as Types.ObjectId]),
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
       .select('firstName lastName')

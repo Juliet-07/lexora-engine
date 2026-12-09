@@ -1,4 +1,8 @@
-import { isHeadOfDepartment } from '../../../hr/utils/hierarchy.util';
+import {
+  isHeadOfDepartment,
+  ledTeamIds,
+  leadsTeam,
+} from '../../../hr/utils/hierarchy.util';
 import {
   Injectable,
   NotFoundException,
@@ -67,9 +71,8 @@ export class MyProjectsService {
     return (
       !!employee &&
       isHeadOfDepartment(employee) &&
-      !!employee.teamId &&
       !!mandate.teamId &&
-      String(employee.teamId) === String(mandate.teamId)
+      leadsTeam(employee, mandate.teamId)
     );
   }
 
@@ -129,13 +132,16 @@ export class MyProjectsService {
     // A Head of Department also sees every mandate assigned to their
     // team — they manage it and assign its work, even before they hold a
     // task on it themselves.
-    const managesTeam = isHeadOfDepartment(employee) && employee.teamId;
+    // ...for every team they head, not only their own.
+    const headedTeamIds = isHeadOfDepartment(employee)
+      ? ledTeamIds(employee).map((t) => new Types.ObjectId(t))
+      : [];
     const rows = await this.mandateModel
       .find({
         tenantId: tId,
         $or: [
           { _id: { $in: taskMandateIds } },
-          ...(managesTeam ? [{ teamId: employee.teamId }] : []),
+          ...(headedTeamIds.length ? [{ teamId: { $in: headedTeamIds } }] : []),
         ],
       })
       .sort({ createdAt: -1 })
@@ -182,8 +188,8 @@ export class MyProjectsService {
     }
 
     const employee = await this.resolveEmployee(tenantId, userId);
-    const onTeam =
-      !!employee.teamId && String(mandate.teamId) === String(employee.teamId);
+    // On the team — their own, or one they lead as a Manager / HoD.
+    const onTeam = !!mandate.teamId && leadsTeam(employee, mandate.teamId);
     const hasTask = onTeam
       ? true
       : !!(await this.taskModel.exists({
@@ -729,11 +735,13 @@ export class MyProjectsService {
 
   async getMyCases(tenantId: string, userId: string, userType: string) {
     const tId = new Types.ObjectId(tenantId);
-    const teamFilter =
-      userType === 'tenant'
-        ? {}
-        : { teamId: (await this.resolveEmployee(tenantId, userId)).teamId };
-    if (userType !== 'tenant' && !teamFilter.teamId) return [];
+    let teamFilter: Record<string, unknown> = {};
+    if (userType !== 'tenant') {
+      // Their own team, plus any teams they lead as a Manager / HoD.
+      const ids = ledTeamIds(await this.resolveEmployee(tenantId, userId));
+      if (ids.length === 0) return [];
+      teamFilter = { teamId: { $in: ids.map((t) => new Types.ObjectId(t)) } };
+    }
 
     const [adrCases, litigationCases] = await Promise.all([
       this.adrCaseModel
@@ -775,10 +783,7 @@ export class MyProjectsService {
     if (userType === 'tenant') return { case: c, employee: null };
 
     const employee = await this.resolveEmployee(tenantId, userId);
-    if (
-      !employee.teamId ||
-      String(employee.teamId) !== String((c as any).teamId)
-    ) {
+    if (!leadsTeam(employee, (c as any).teamId)) {
       throw new ForbiddenException('This case is not assigned to your team');
     }
     return { case: c, employee };

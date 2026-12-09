@@ -75,6 +75,16 @@ export class CreateEmployeeDto {
   @IsString()
   teamId?: string;
 
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Manager / Head of Department only: other teams this person ALSO leads (besides teamId). People in those teams can then report to them.',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsMongoId({ each: true })
+  additionalTeamIds?: string[];
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

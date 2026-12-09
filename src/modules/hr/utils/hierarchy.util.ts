@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { EmployeeHierarchyRole } from '../schemas/employee.schema';
 
 /**
@@ -35,3 +36,69 @@ export const HOD_FILTER = {
     { hierarchyRole: EmployeeHierarchyRole.MANAGER, actsAsHod: true },
   ],
 };
+
+// ─────────────────────────────────────────────────────────────
+// One person leading several teams
+//
+// In a lean organisation one Manager (or Head of Department) can look after
+// more than one team. They keep their own team (`teamId`) and list the other
+// teams they also lead in `additionalTeamIds`. People in any of those teams
+// can report to them, and they count as the head of each of those teams.
+// ─────────────────────────────────────────────────────────────
+
+type TeamLeaderLike =
+  | {
+      hierarchyRole?: string | null;
+      teamId?: unknown;
+      additionalTeamIds?: unknown[] | null;
+    }
+  | null
+  | undefined;
+
+const idStr = (v: unknown): string => String(v);
+
+/**
+ * Every team this person leads, as id strings: their own team plus any
+ * additional ones. Only a Manager or Head of Department can lead extra teams,
+ * so for anyone else this is just their own team (or nothing).
+ */
+export function ledTeamIds(e: TeamLeaderLike): string[] {
+  if (!e) return [];
+  const ids: string[] = [];
+  if (e.teamId) ids.push(idStr(e.teamId));
+  const canLeadMore =
+    e.hierarchyRole === EmployeeHierarchyRole.MANAGER ||
+    e.hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT;
+  if (canLeadMore) {
+    for (const t of e.additionalTeamIds ?? []) {
+      if (t) ids.push(idStr(t));
+    }
+  }
+  return [...new Set(ids)];
+}
+
+/** True when this person's own team, or one of their additional teams, is `teamId`. */
+export function leadsTeam(
+  e: TeamLeaderLike,
+  teamId: unknown | null | undefined,
+): boolean {
+  if (!teamId) return false;
+  return ledTeamIds(e).includes(idStr(teamId));
+}
+
+/** Mongo filter: employees whose own team or additional teams include any of `teamIds`. */
+export function inAnyTeamFilter(teamIds: Array<Types.ObjectId | string>) {
+  const ids = teamIds.map((t) => new Types.ObjectId(t.toString()));
+  return {
+    $or: [{ teamId: { $in: ids } }, { additionalTeamIds: { $in: ids } }],
+  };
+}
+
+/**
+ * Mongo filter: the heads (real HOD, or Manager acting as one) of any of
+ * `teamIds` — including a head who leads that team as an additional team.
+ * Spread into a query: `{ tenantId, ...headsOfTeamsFilter([teamId]) }`.
+ */
+export function headsOfTeamsFilter(teamIds: Array<Types.ObjectId | string>) {
+  return { $and: [HOD_FILTER, inAnyTeamFilter(teamIds)] };
+}

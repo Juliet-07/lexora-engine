@@ -142,6 +142,13 @@ export class Employee {
   @Prop({ type: Types.ObjectId, ref: 'HrTeam', default: null, index: true })
   teamId: Types.ObjectId | null;
 
+  // Extra teams this person ALSO leads, on top of their own team (teamId).
+  // For lean organisations where one Manager / Head of Department looks
+  // after several teams. Only meaningful for a Manager or HOD — see
+  // utils/hierarchy.util.ts (ledTeamIds / leadsTeam).
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'HrTeam' }], default: [] })
+  additionalTeamIds: Types.ObjectId[];
+
   @Prop({ type: Types.ObjectId, ref: 'HrLocation', default: null, index: true })
   locationId: Types.ObjectId | null;
 

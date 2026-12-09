@@ -1,6 +1,7 @@
 import {
-  HOD_FILTER,
+  headsOfTeamsFilter,
   isHeadOfDepartment,
+  ledTeamIds,
 } from '../../../hr/utils/hierarchy.util';
 import {
   Injectable,
@@ -122,18 +123,24 @@ export class MandateService {
     const hods = await this.employeeModel
       .find({
         tenantId,
-        teamId: { $in: ids.map((i) => new Types.ObjectId(i)) },
-        ...HOD_FILTER, // a real HoD, or a Manager acting as one
+        // a real HoD or a Manager acting as one — including one who leads
+        // the team as an additional team
+        ...headsOfTeamsFilter(ids),
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
-      .select('teamId userId firstName lastName')
+      .select(
+        'teamId additionalTeamIds hierarchyRole userId firstName lastName',
+      )
       .lean();
     for (const h of hods as any[]) {
-      map.set(String(h.teamId), {
+      const head = {
         _id: String(h._id),
         userId: h.userId ? String(h.userId) : null,
         name: `${h.firstName ?? ''} ${h.lastName ?? ''}`.trim(),
-      });
+      };
+      for (const teamId of ledTeamIds(h)) {
+        if (ids.includes(teamId)) map.set(teamId, head);
+      }
     }
     return map;
   }
