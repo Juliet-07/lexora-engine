@@ -48,14 +48,19 @@ import {
   SendPayslipEmailDto,
 } from '../dtos/';
 import { UserTypes, CurrentUser } from '../../../common/decorators/index';
-import { UserType } from '../../../common/interfaces/user-role.enum';
+import {
+  UserType,
+  PlatformModuleKey,
+} from '../../../common/interfaces/user-role.enum';
+import { RequiresModule } from '../../../common/decorators/requires-module.decorator';
 import { Response } from 'express';
 import { memoryStorage } from 'multer';
 import { FileInterceptor } from '@nestjs/platform-express';
 
 @ApiTags('HR — Payroll Policy (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/payroll/policy')
 export class PayrollPolicyController {
   constructor(
@@ -164,7 +169,8 @@ export class PayrollPolicyController {
 
 @ApiTags('HR — Overtime Policy (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/payroll/overtime-policy')
 export class OvertimePolicyController {
   constructor(private readonly overtimePolicyService: OvertimePolicyService) {}
@@ -225,7 +231,8 @@ export class OvertimePolicyController {
 
 @ApiTags('HR — Employee Loans (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/payroll/loans')
 export class EmployeeLoanController {
   constructor(private readonly loanService: EmployeeLoanService) {}
@@ -287,7 +294,8 @@ export class EmployeeLoanController {
 
 @ApiTags('HR — Employee Overtime (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/payroll/overtime')
 export class EmployeeOvertimeController {
   constructor(private readonly overtimeService: EmployeeOvertimeService) {}
@@ -349,7 +357,8 @@ export class EmployeeOvertimeController {
 
 @ApiTags('HR — Payroll Runs (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/payroll/runs')
 export class PayrollRunController {
   constructor(
@@ -635,7 +644,8 @@ const logoUploadConfig = {
 
 @ApiTags('HR — Payslip Template (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/payroll/template')
 export class PayslipTemplateController {
   constructor(private readonly templateService: PayslipTemplateService) {}

@@ -18,11 +18,16 @@ import {
 import { RequisitionService, RequisitionTypeService } from '../services';
 import { ReviewRequisitionDto, UpdateRequisitionTypesDto } from '../dtos';
 import { UserTypes, CurrentUser } from '../../../common/decorators/index';
-import { UserType } from '../../../common/interfaces/user-role.enum';
+import {
+  UserType,
+  PlatformModuleKey,
+} from '../../../common/interfaces/user-role.enum';
+import { RequiresModule } from '../../../common/decorators/requires-module.decorator';
 
 @ApiTags('HR — Requisition Types (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/requisitions/types')
 export class RequisitionTypeController {
   constructor(private readonly typeService: RequisitionTypeService) {}
@@ -47,7 +52,8 @@ export class RequisitionTypeController {
 
 @ApiTags('HR — Requisitions (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/requisitions')
 export class RequisitionController {
   constructor(private readonly requisitionService: RequisitionService) {}

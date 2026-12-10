@@ -1458,6 +1458,9 @@ export class EmployeeService {
       tenantId: new Types.ObjectId(tenantId),
     });
     if (!employee) throw new NotFoundException('Employee not found');
+    if (employee.hierarchyRole === EmployeeHierarchyRole.OWNER) {
+      throw new BadRequestException('The Owner record cannot be suspended.');
+    }
 
     if (
       [EmploymentStatus.TERMINATED, EmploymentStatus.RESIGNED].includes(
@@ -1549,6 +1552,9 @@ export class EmployeeService {
       tenantId: new Types.ObjectId(tenantId),
     });
     if (!employee) throw new NotFoundException('Employee not found');
+    if (employee.hierarchyRole === EmployeeHierarchyRole.OWNER) {
+      throw new BadRequestException('The Owner record cannot be terminated.');
+    }
 
     const existingProcess = await this.offboardingService.findActiveForEmployee(
       tenantId,

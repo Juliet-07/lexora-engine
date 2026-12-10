@@ -39,7 +39,11 @@ import {
   RecordDisciplinaryAppealOutcomeDto,
 } from '../dtos';
 import { CurrentUser, UserTypes } from 'src/common/decorators';
-import { UserType } from 'src/common/interfaces/user-role.enum';
+import {
+  UserType,
+  PlatformModuleKey,
+} from 'src/common/interfaces/user-role.enum';
+import { RequiresModule } from '../../../common/decorators/requires-module.decorator';
 import { diskStorage } from 'multer';
 import { extname, join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
@@ -92,7 +96,8 @@ const disputeDocumentFileFilter = (
 
 @ApiTags('HR — Disputes (Tenant)')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/disputes')
 export class DisputeTenantController {
   constructor(private readonly disputeService: DisputeService) {}

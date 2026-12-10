@@ -97,7 +97,7 @@ const sizeLabel = (bytes: number) => {
 // ═══════════════════════════════════════════════════════════════
 @ApiTags('HR — Notices (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
 @RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/notices')
 export class NoticeTenantController {

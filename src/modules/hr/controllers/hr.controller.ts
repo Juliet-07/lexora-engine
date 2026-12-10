@@ -13,6 +13,7 @@ import {
   UseInterceptors,
   UseFilters,
   BadRequestException,
+  ForbiddenException,
   Inject,
   forwardRef,
 } from '@nestjs/common';
@@ -142,7 +143,7 @@ const courseFileFilter = (_req: any, file: Express.Multer.File, cb: any) => {
 
 @ApiTags('HR')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
 @RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr')
 export class HrTenantController {
@@ -327,7 +328,16 @@ export class HrTenantController {
     @Body() dto: CreateEmployeeDto,
     @CurrentUser('sub') u: string,
     @CurrentUser('tenantId') t: string,
+    @CurrentUser('userType') userType: string,
   ) {
+    // An HR Manager (employee-typed account) may add people, but
+    // handing out module access roles stays with the account owner —
+    // otherwise they could mint themselves or others a Finance/GRC role.
+    if (userType !== UserType.TENANT && dto.staffRoles?.length) {
+      throw new ForbiddenException(
+        'Only the account owner can grant platform access roles.',
+      );
+    }
     return this.employeeService.createEmployee(dto, t || u, u);
   }
 
@@ -367,6 +377,9 @@ export class HrTenantController {
     return { message: 'Employee record deleted.' };
   }
 
+  // Owner-only: this is what decides who can reach HR / Finance / GRC / KYC,
+  // so it must not be delegable through the HR module role itself.
+  @UserTypes(UserType.TENANT)
   @Patch('employees/:id/staff-roles')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

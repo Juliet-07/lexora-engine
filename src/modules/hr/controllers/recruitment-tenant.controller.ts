@@ -67,7 +67,11 @@ import {
   UpdateJobOpeningDto,
 } from '../dtos';
 import { UserTypes, CurrentUser } from '../../../common/decorators/index';
-import { UserType } from '../../../common/interfaces/user-role.enum';
+import {
+  UserType,
+  PlatformModuleKey,
+} from '../../../common/interfaces/user-role.enum';
+import { RequiresModule } from '../../../common/decorators/requires-module.decorator';
 import { User, UserDocument } from '../../auth/schemas/user.schema';
 import { resolveBusinessName } from '../../../common/utils/resolve-business-name.util';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
@@ -142,7 +146,8 @@ const certificateOfServiceFileFilter = (
 
 @ApiTags('HR — Candidate Pipeline (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/recruitment/candidates')
 export class CandidateController {
   constructor(
@@ -240,7 +245,8 @@ export class CandidateController {
 
 @ApiTags('HR — Offboarding (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/recruitment/offboarding')
 export class OffboardingController {
   constructor(
@@ -646,7 +652,8 @@ export class OffboardingController {
 
 @ApiTags('HR — Succession Planning (Tenant)')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/recruitment/succession-plans')
 export class SuccessionPlanController {
   constructor(private readonly planService: SuccessionPlanService) {}
@@ -882,7 +889,8 @@ export class SuccessionPlanController {
 
 @ApiTags('HR — Job Openings (Tenant)')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@RequiresModule(PlatformModuleKey.HR_PM)
 @Controller('hr/job-openings')
 export class JobOpeningController {
   constructor(private readonly jobOpeningService: JobOpeningService) {}
