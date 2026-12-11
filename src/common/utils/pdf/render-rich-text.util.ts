@@ -479,8 +479,18 @@ function collectInlineRuns(
   }
 }
 
+// A cell's text, keeping the break between its paragraphs / lines (a table
+// built in the editor wraps each cell's text in a <p>, and several <p> in one
+// cell must not run together as one word).
 function cellPlainText(cell: HTMLElement): string {
-  return cell.text.replace(/\s+/g, ' ').trim();
+  const withBreaks = cell.innerHTML
+    .replace(/<\/(p|div|li|h1|h2|h3)>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n');
+  return parse(withBreaks)
+    .text.split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
 }
 
 // Strips this editor's markup down to readable plain text, preserving
@@ -501,13 +511,21 @@ export function htmlToPlainText(html: string): string {
 }
 
 // pdfkit has no native table primitive — cells are drawn manually as
-// bordered rectangles with placed text, column widths divided evenly.
+// bordered rectangles with placed text. Columns share the page width equally;
+// a cell with colspan (cells merged in the editor) takes that many columns.
+// Header cells (<th>) are bold on a light fill.
 function renderTable(doc: PDFKit.PDFDocument, tableEl: HTMLElement): void {
   const rows = tableEl.querySelectorAll('tr');
   if (rows.length === 0) return;
 
+  const spanOf = (c: HTMLElement) =>
+    Math.max(1, parseInt(c.getAttribute('colspan') ?? '1', 10) || 1);
   const colCount = Math.max(
-    ...rows.map((r) => r.querySelectorAll('td,th').length),
+    ...rows.map((r) =>
+      r
+        .querySelectorAll('td,th')
+        .reduce((sum, c) => sum + spanOf(c as HTMLElement), 0),
+    ),
   );
   if (colCount === 0) return;
 
@@ -519,13 +537,19 @@ function renderTable(doc: PDFKit.PDFDocument, tableEl: HTMLElement): void {
     fontSize = 10;
 
   for (const row of rows) {
-    const cells = row.querySelectorAll('td,th');
-    const texts = cells.map(cellPlainText);
-    const heights = texts.map((t) =>
+    const cells = row.querySelectorAll('td,th') as HTMLElement[];
+    const laid = cells.map((c) => ({
+      text: cellPlainText(c),
+      header: c.tagName?.toLowerCase() === 'th',
+      span: spanOf(c),
+    }));
+    const heights = laid.map((c) =>
       doc
-        .font('Helvetica')
+        .font(c.header ? 'Helvetica-Bold' : 'Helvetica')
         .fontSize(fontSize)
-        .heightOfString(t || ' ', { width: colWidth - padX * 2 }),
+        .heightOfString(c.text || ' ', {
+          width: colWidth * c.span - padX * 2,
+        }),
     );
     const rowHeight = Math.max(...heights, fontSize) + padY * 2;
 
@@ -533,14 +557,18 @@ function renderTable(doc: PDFKit.PDFDocument, tableEl: HTMLElement): void {
       doc.addPage();
 
     const rowY = doc.y;
-    texts.forEach((text, i) => {
-      const x = doc.page.margins.left + i * colWidth;
-      doc.rect(x, rowY, colWidth, rowHeight).stroke('#999999');
+    let col = 0;
+    laid.forEach((c) => {
+      const x = doc.page.margins.left + col * colWidth;
+      const w = colWidth * c.span;
+      if (c.header) doc.rect(x, rowY, w, rowHeight).fill('#f1f5f9');
+      doc.rect(x, rowY, w, rowHeight).stroke('#999999');
       doc
-        .font('Helvetica')
+        .font(c.header ? 'Helvetica-Bold' : 'Helvetica')
         .fontSize(fontSize)
         .fillColor('#000000')
-        .text(text, x + padX, rowY + padY, { width: colWidth - padX * 2 });
+        .text(c.text, x + padX, rowY + padY, { width: w - padX * 2 });
+      col += c.span;
     });
     doc.y = rowY + rowHeight;
   }
