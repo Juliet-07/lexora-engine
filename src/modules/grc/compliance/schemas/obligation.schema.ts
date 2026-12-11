@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
 
@@ -14,6 +15,62 @@ export enum Regulator {
   MIFOTRA = 'MIFOTRA',
   RDB = 'RDB',
   SECTOR_SPECIFIC = 'Sector-specific',
+  OTHER = 'Other',
+}
+
+/**
+ * The stored `regulator` value is a stable code (it is what filters, the
+ * readiness scoring and existing records rely on). What the user sees is the
+ * generic, country-neutral name below. "Other" and "Sector-specific" have no
+ * fixed name: the user types it into `regulatorName`.
+ */
+export const REGULATOR_LABELS: Record<Regulator, string> = {
+  [Regulator.BNR]: 'Central Bank',
+  [Regulator.RRA]: 'Revenue Authority',
+  [Regulator.RSSB]: 'Pension & Social Security',
+  [Regulator.CMA]: 'Capital Markets Authority',
+  [Regulator.FIU]: 'Financial Intelligence Authority',
+  [Regulator.NCSA]: 'Data Protection Authority',
+  [Regulator.MIFOTRA]: 'Labour Authority',
+  [Regulator.RDB]: 'Companies Registry',
+  [Regulator.SECTOR_SPECIFIC]: 'Sector-specific',
+  [Regulator.OTHER]: 'Other',
+};
+
+/** Regulators whose name the user types in. */
+export const REGULATORS_NEEDING_NAME: Regulator[] = [
+  Regulator.SECTOR_SPECIFIC,
+  Regulator.OTHER,
+];
+
+/**
+ * Validates and normalises the typed regulator name: required (and kept) for
+ * Other / Sector-specific, dropped for every other regulator.
+ */
+export function resolveRegulatorName(
+  regulator: Regulator,
+  regulatorName?: string | null,
+): string {
+  if (!REGULATORS_NEEDING_NAME.includes(regulator)) return '';
+  const typed = (regulatorName ?? '').trim();
+  if (!typed) {
+    throw new BadRequestException(
+      `Enter the regulator's name when "${regulator}" is selected.`,
+    );
+  }
+  return typed;
+}
+
+/** Name to show for a record: the typed name for Other / Sector-specific, else the generic label. */
+export function regulatorDisplayName(
+  regulator: string | undefined | null,
+  regulatorName?: string | null,
+): string {
+  const typed = (regulatorName ?? '').trim();
+  if (typed && REGULATORS_NEEDING_NAME.includes(regulator as Regulator)) {
+    return typed;
+  }
+  return REGULATOR_LABELS[regulator as Regulator] ?? regulator ?? '';
 }
 
 export enum Frequency {
@@ -77,6 +134,8 @@ export class ComplianceObligation {
   @Prop({ required: true }) reference: string;
   @Prop({ required: true, trim: true }) title: string;
   @Prop({ enum: Regulator, required: true }) regulator: Regulator;
+  // typed name when regulator is Other / Sector-specific; '' otherwise
+  @Prop({ default: '', trim: true }) regulatorName: string;
   @Prop({ required: true }) entity: string;
   @Prop({ default: '' }) description: string;
   @Prop({ default: '' }) legalBasis: string;

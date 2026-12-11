@@ -5,6 +5,7 @@ import {
   IsEnum,
   IsDateString,
   IsArray,
+  MaxLength,
 } from 'class-validator';
 import { Regulator } from '../schemas';
 import { ChangeUrgency, AssessmentStatus, LoopStatus } from '../schemas';
@@ -12,6 +13,13 @@ import { ChangeUrgency, AssessmentStatus, LoopStatus } from '../schemas';
 export class CreateRegChangeDto {
   @ApiProperty() @IsString() title: string;
   @ApiProperty({ enum: Regulator }) @IsEnum(Regulator) regulator: Regulator;
+  @ApiPropertyOptional({
+    description: 'Required when regulator is Other or Sector-specific',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  regulatorName?: string;
   @ApiProperty() @IsDateString() publishedAt: string;
   @ApiPropertyOptional() @IsOptional() @IsString() summary?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() fullTextRef?: string;

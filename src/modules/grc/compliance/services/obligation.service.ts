@@ -14,6 +14,7 @@ import {
   FilingStage,
   Frequency,
   EvidenceCategory,
+  resolveRegulatorName,
 } from '../schemas';
 import { CreateObligationDto, SetFilingStageDto } from '../dtos';
 
@@ -135,6 +136,7 @@ export class ComplianceObligationService {
       reference,
       title: dto.title,
       regulator: dto.regulator,
+      regulatorName: resolveRegulatorName(dto.regulator, dto.regulatorName),
       entity: dto.entity?.trim() || defaultEntity,
       description: dto.description ?? '',
       legalBasis: dto.legalBasis ?? '',

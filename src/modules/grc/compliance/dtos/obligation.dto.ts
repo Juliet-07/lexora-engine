@@ -5,6 +5,7 @@ import {
   IsEnum,
   IsDateString,
   IsEmail,
+  MaxLength,
 } from 'class-validator';
 import {
   Regulator,
@@ -16,6 +17,13 @@ import {
 export class CreateObligationDto {
   @ApiProperty() @IsString() title: string;
   @ApiProperty({ enum: Regulator }) @IsEnum(Regulator) regulator: Regulator;
+  @ApiPropertyOptional({
+    description: 'Required when regulator is Other or Sector-specific',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  regulatorName?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() entity?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() description?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() legalBasis?: string;

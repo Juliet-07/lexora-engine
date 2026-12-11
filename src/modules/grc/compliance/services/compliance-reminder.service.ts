@@ -6,6 +6,7 @@ import {
   ComplianceObligation,
   ComplianceObligationDocument,
   ObligationStatus,
+  regulatorDisplayName,
 } from '../schemas';
 import { ComplianceObligationService } from './obligation.service';
 import { EmailService } from 'src/common/utils/mailing/email.service';
@@ -96,7 +97,7 @@ export class ComplianceReminderService {
           to,
           ownerName: o.owner || 'Compliance Owner',
           obligationTitle: o.title,
-          regulator: o.regulator,
+          regulator: regulatorDisplayName(o.regulator, o.regulatorName),
           dueDate: o.nextDueDate,
           daysRemaining,
           overdue,

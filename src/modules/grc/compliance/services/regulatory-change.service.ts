@@ -10,6 +10,7 @@ import {
   RegulatoryChangeDocument,
   ChangeUrgency,
   LoopStatus,
+  resolveRegulatorName,
 } from '../schemas';
 import {
   CreateRegChangeDto,
@@ -44,6 +45,7 @@ export class RegulatoryChangeService {
       tenantId: new Types.ObjectId(tenantId),
       title: dto.title,
       regulator: dto.regulator,
+      regulatorName: resolveRegulatorName(dto.regulator, dto.regulatorName),
       publishedAt: new Date(dto.publishedAt),
       summary: dto.summary ?? '',
       fullTextRef: dto.fullTextRef ?? '',

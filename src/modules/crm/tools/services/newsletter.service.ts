@@ -54,6 +54,7 @@ import {
 } from 'src/modules/grc/governance/schemas/board-member.schema';
 import { EmailService } from 'src/common/utils/mailing/email.service';
 import { RegulatoryChangeService } from 'src/modules/grc/compliance/services/regulatory-change.service';
+import { regulatorDisplayName } from 'src/modules/grc/compliance/schemas/obligation.schema';
 import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util';
 import {
   EmailFooterService,
@@ -1088,7 +1089,7 @@ export class NewsletterDraftService {
         (c) => `
         <div>
           <h4>${c.title}</h4>
-          <p><strong>${c.regulator}</strong> · ${new Date(c.publishedAt).toLocaleDateString()}</p>
+          <p><strong>${regulatorDisplayName(c.regulator, c.regulatorName)}</strong> · ${new Date(c.publishedAt).toLocaleDateString()}</p>
           <p>${c.summary || ''}</p>
         </div>
       `,

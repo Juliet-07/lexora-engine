@@ -35,6 +35,7 @@ import {
   ComplianceObligation,
   ComplianceObligationDocument,
   ObligationStatus,
+  regulatorDisplayName,
 } from '../../grc/compliance/schemas/obligation.schema';
 import {
   Deal,
@@ -279,7 +280,7 @@ export class TenantService {
           tenantId: tId,
           status: { $in: [ObligationStatus.DUE, ObligationStatus.OVERDUE] },
         })
-        .select('title regulator status nextDueDate')
+        .select('title regulator regulatorName status nextDueDate')
         .lean(),
       // ── GRC: open deficiencies — shown on the dashboard's GRC card.
       this.deficiencyModel.countDocuments({
@@ -497,7 +498,7 @@ export class TenantService {
         id: `obl-${o._id}`,
         module: 'GRC',
         title: o.title,
-        detail: `${o.regulator} · due ${new Date(o.nextDueDate).toLocaleDateString()}`,
+        detail: `${regulatorDisplayName(o.regulator, o.regulatorName)} · due ${new Date(o.nextDueDate).toLocaleDateString()}`,
         severity: 'critical',
         to: '/grc/compliance/obligations',
       }),

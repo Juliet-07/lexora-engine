@@ -37,6 +37,8 @@ export class RegulatoryChange {
 
   @Prop({ required: true, trim: true }) title: string;
   @Prop({ enum: Regulator, required: true }) regulator: Regulator;
+  // typed name when regulator is Other / Sector-specific; '' otherwise
+  @Prop({ default: '', trim: true }) regulatorName: string;
   @Prop({ required: true }) publishedAt: Date;
   @Prop({ default: '' }) summary: string;
   @Prop({ default: '' }) fullTextRef: string;
