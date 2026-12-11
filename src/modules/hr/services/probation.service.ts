@@ -1,4 +1,4 @@
-import { isHeadOfDepartment } from '../utils/hierarchy.util';
+import { isHeadOfDepartment, reportsToOwner } from '../utils/hierarchy.util';
 import {
   Injectable,
   NotFoundException,
@@ -222,7 +222,9 @@ export class ProbationService {
       this.getForEmployee(tenantId, employeeId),
       this.employeeModel
         .findById(employeeId)
-        .select('startDate firstName lastName')
+        .select(
+          'startDate firstName lastName hierarchyRole actsAsHod reportsToTenantId',
+        )
         .lean(),
     ]);
     if (!employee) throw new NotFoundException('Employee not found.');
@@ -235,7 +237,11 @@ export class ProbationService {
       ),
     }));
 
-    return { record, employee, stages: enrichedStages };
+    return {
+      record,
+      employee: { ...employee, reportsToOwner: reportsToOwner(employee) },
+      stages: enrichedStages,
+    };
   }
 
   // ===============================================================
@@ -289,13 +295,15 @@ export class ProbationService {
     const subject = await this.employeeModel.findById(employeeId);
     if (!subject) throw new NotFoundException('Employee not found.');
 
-    if (isHeadOfDepartment(subject)) {
+    if (isHeadOfDepartment(subject) || reportsToOwner(subject)) {
       const isTheirTenant =
         subject.reportsToTenantId &&
         subject.reportsToTenantId.toString() === managerUserId;
 
       if (!isTheirTenant) {
-        throw new ForbiddenException("Only this HOD's tenant can do this.");
+        throw new ForbiddenException(
+          'Only the account owner can do this for this employee.',
+        );
       }
       return subject;
     }
@@ -658,7 +666,9 @@ export class ProbationService {
     const employeeIds = records.map((r) => r.employeeId);
     const employees = await this.employeeModel
       .find({ _id: { $in: employeeIds } })
-      .select('firstName lastName jobTitle teamId startDate reportsToManagerId')
+      .select(
+        'firstName lastName jobTitle teamId startDate reportsToManagerId hierarchyRole actsAsHod reportsToTenantId',
+      )
       .populate('teamId', 'name')
       .populate('reportsToManagerId', 'firstName lastName')
       .lean();
@@ -688,6 +698,12 @@ export class ProbationService {
               manager: employee.reportsToManagerId
                 ? `${(employee.reportsToManagerId as any).firstName} ${(employee.reportsToManagerId as any).lastName}`
                 : null,
+              // Reports straight to the owner (HOD, acting HOD, or a regular
+              // employee in an organisation with no managers): the owner
+              // runs their probation, not a manager.
+              reportsToOwner: reportsToOwner(employee),
+              hierarchyRole: employee.hierarchyRole,
+              actsAsHod: !!employee.actsAsHod,
             }
           : null,
       };

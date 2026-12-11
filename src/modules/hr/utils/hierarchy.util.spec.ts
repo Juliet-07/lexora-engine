@@ -1,4 +1,8 @@
-import { HOD_FILTER, isHeadOfDepartment } from './hierarchy.util';
+import {
+  HOD_FILTER,
+  isHeadOfDepartment,
+  reportsToOwner,
+} from './hierarchy.util';
 
 describe('isHeadOfDepartment', () => {
   it('counts a real Head of Department', () => {
@@ -26,5 +30,29 @@ describe('isHeadOfDepartment', () => {
       { hierarchyRole: 'head_of_department' },
       { hierarchyRole: 'manager', actsAsHod: true },
     ]);
+  });
+});
+
+describe('reportsToOwner', () => {
+  const owner = new (require('mongoose').Types.ObjectId)();
+  it('counts Heads of Department and acting HODs', () => {
+    expect(reportsToOwner({ hierarchyRole: 'head_of_department' })).toBe(true);
+    expect(reportsToOwner({ hierarchyRole: 'manager', actsAsHod: true })).toBe(
+      true,
+    );
+  });
+  it('counts a regular employee set to report straight to the owner', () => {
+    expect(
+      reportsToOwner({ hierarchyRole: 'regular', reportsToTenantId: owner }),
+    ).toBe(true);
+  });
+  it('does not count someone under a manager, or the owner themself', () => {
+    expect(
+      reportsToOwner({ hierarchyRole: 'regular', reportsToTenantId: null }),
+    ).toBe(false);
+    expect(
+      reportsToOwner({ hierarchyRole: 'owner', reportsToTenantId: owner }),
+    ).toBe(false);
+    expect(reportsToOwner(null)).toBe(false);
   });
 });

@@ -25,6 +25,41 @@ export function isHeadOfDepartment(
 }
 
 /**
+ * True when this person reports straight to the organisation (the account
+ * owner) rather than to a Manager or Head of Department: a Head of
+ * Department, a Manager acting as one, or — in a lean organisation with no
+ * managers at all — a regular employee set to "reports directly to the
+ * owner". The owner's own record carries `reportsToTenantId` too, so it is
+ * excluded: nobody reviews the owner.
+ *
+ * The owner is the reviewer / resolver for all of these people.
+ */
+export function reportsToOwner(
+  e:
+    | {
+        hierarchyRole?: string | null;
+        actsAsHod?: boolean | null;
+        reportsToTenantId?: unknown;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!e || e.hierarchyRole === EmployeeHierarchyRole.OWNER) return false;
+  return isHeadOfDepartment(e) || !!e.reportsToTenantId;
+}
+
+/**
+ * Mongo filter matching everyone who reports straight to the owner `tenantId`
+ * (see reportsToOwner), excluding the owner's own record.
+ */
+export function reportsToOwnerFilter(tenantId: Types.ObjectId | string) {
+  return {
+    reportsToTenantId: new Types.ObjectId(tenantId.toString()),
+    hierarchyRole: { $ne: EmployeeHierarchyRole.OWNER },
+  };
+}
+
+/**
  * Mongo filter matching every Head of Department — a real one, or a Manager
  * acting as one. Spread it into a query: `{ tenantId, ...HOD_FILTER }`.
  * It uses `$or`, so don't spread it into a query that already has one — use

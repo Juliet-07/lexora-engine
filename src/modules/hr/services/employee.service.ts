@@ -537,6 +537,22 @@ export class EmployeeService {
       );
     }
 
+    // Lean organisations: a regular employee can report straight to the
+    // owner, with no Manager or Head of Department in between.
+    const reportsDirectlyToOwner = !!dto.reportsToOwner;
+    if (reportsDirectlyToOwner) {
+      if (hierarchyRole !== EmployeeHierarchyRole.REGULAR) {
+        throw new BadRequestException(
+          'Only a regular employee can be set to report directly to the owner. A Head of Department already does, and a Manager can "act as Head of Department".',
+        );
+      }
+      if (dto.reportsToManagerId) {
+        throw new BadRequestException(
+          'Choose either "reports directly to the owner" or a Manager — not both.',
+        );
+      }
+    }
+
     if (
       hierarchyRole === EmployeeHierarchyRole.HEAD_OF_DEPARTMENT ||
       actsAsHod
@@ -558,12 +574,14 @@ export class EmployeeService {
       await this.assertTeamHasNoHead(tId, dto.teamId);
 
       reportsToTenantId = tId;
+    } else if (reportsDirectlyToOwner) {
+      reportsToTenantId = tId;
     } else {
       if (!dto.reportsToManagerId) {
         throw new BadRequestException(
           hierarchyRole === EmployeeHierarchyRole.MANAGER
             ? 'A Manager must report to a Head of Department — or tick "Acts as Head of Department" if the team has none.'
-            : 'An employee must report to a Manager.',
+            : 'An employee must report to a Manager — or choose "Reports directly to the owner" if there are no managers.',
         );
       }
 
@@ -1159,7 +1177,8 @@ export class EmployeeService {
     if (
       dto.hierarchyRole !== undefined ||
       dto.reportsToManagerId !== undefined ||
-      dto.actsAsHod !== undefined
+      dto.actsAsHod !== undefined ||
+      dto.reportsToOwner !== undefined
     ) {
       const current = await this.employeeModel.findOne({
         _id: employeeId,
@@ -1221,14 +1240,33 @@ export class EmployeeService {
         }
         update.reportsToManagerId = null;
         update.reportsToTenantId = new Types.ObjectId(tenantId);
+      } else if (
+        // Reports straight to the owner (lean organisation, no managers).
+        // Explicit when asked for; otherwise kept for someone who already
+        // is a regular employee reporting to the owner and isn't being
+        // handed to a Manager in this save.
+        newRole === EmployeeHierarchyRole.REGULAR &&
+        !dto.reportsToManagerId &&
+        (dto.reportsToOwner ??
+          (current.hierarchyRole === EmployeeHierarchyRole.REGULAR &&
+            !current.reportsToManagerId &&
+            !!current.reportsToTenantId))
+      ) {
+        update.reportsToManagerId = null;
+        update.reportsToTenantId = new Types.ObjectId(tenantId);
       } else {
+        if (dto.reportsToOwner) {
+          throw new BadRequestException(
+            'Only a regular employee can be set to report directly to the owner, and not while also choosing a Manager.',
+          );
+        }
         const targetId =
           dto.reportsToManagerId ?? current.reportsToManagerId?.toString();
         if (!targetId) {
           throw new BadRequestException(
             newRole === EmployeeHierarchyRole.MANAGER
               ? 'A Manager must report to a Head of Department — or tick "Acts as Head of Department" if the team has none.'
-              : 'An employee must report to a Manager.',
+              : 'An employee must report to a Manager — or choose "Reports directly to the owner" if there are no managers.',
           );
         }
 

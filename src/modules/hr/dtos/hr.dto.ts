@@ -166,6 +166,14 @@ export class CreateEmployeeDto {
   actsAsHod?: boolean;
 
   @ApiPropertyOptional({
+    description:
+      'Regular employee only: reports directly to the account owner instead of a Manager — for lean organisations with no managers or Heads of Department. Leave reportsToManagerId unset.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  reportsToOwner?: boolean;
+
+  @ApiPropertyOptional({
     enum: EmploymentType,
     default: EmploymentType.FULL_TIME,
   })

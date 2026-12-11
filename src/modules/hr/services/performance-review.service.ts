@@ -1,4 +1,8 @@
-import { HOD_FILTER, isHeadOfDepartment } from '../utils/hierarchy.util';
+import {
+  isHeadOfDepartment,
+  reportsToOwner,
+  reportsToOwnerFilter,
+} from '../utils/hierarchy.util';
 import {
   Injectable,
   NotFoundException,
@@ -107,7 +111,9 @@ export class PerformanceReviewService {
   ): Promise<PerformanceReviewDocument & Record<string, unknown>> {
     const employee = await this.employeeModel
       .findById(review.employeeId)
-      .select('hierarchyRole actsAsHod employmentStatus probationEndDate')
+      .select(
+        'hierarchyRole actsAsHod reportsToTenantId employmentStatus probationEndDate',
+      )
       .lean();
     const plain =
       typeof (review as any).toObject === 'function'
@@ -117,6 +123,7 @@ export class PerformanceReviewService {
       ...plain,
       subjectHierarchyRole: employee?.hierarchyRole ?? null,
       subjectActsAsHod: !!employee?.actsAsHod,
+      subjectReportsToOwner: reportsToOwner(employee),
       employeeEmploymentStatus: employee?.employmentStatus ?? null,
       probationEndDate: employee?.probationEndDate ?? null,
     };
@@ -129,7 +136,9 @@ export class PerformanceReviewService {
     const employeeIds = reviews.map((r) => r.employeeId);
     const employees = await this.employeeModel
       .find({ _id: { $in: employeeIds } })
-      .select('hierarchyRole actsAsHod employmentStatus probationEndDate')
+      .select(
+        'hierarchyRole actsAsHod reportsToTenantId employmentStatus probationEndDate',
+      )
       .lean();
     const byId = new Map(employees.map((e) => [e._id.toString(), e]));
     return reviews.map((r) => {
@@ -140,6 +149,7 @@ export class PerformanceReviewService {
         ...plain,
         subjectHierarchyRole: employee?.hierarchyRole ?? null,
         subjectActsAsHod: !!employee?.actsAsHod,
+        subjectReportsToOwner: reportsToOwner(employee),
         employeeEmploymentStatus: employee?.employmentStatus ?? null,
         probationEndDate: employee?.probationEndDate ?? null,
       };
@@ -601,10 +611,12 @@ export class PerformanceReviewService {
   async getPendingHodReviews(
     tenantUserId: string,
   ): Promise<PerformanceReviewDocument[]> {
+    // Everyone who reports straight to the owner: Heads of Department
+    // (real or acting) and, in a lean organisation, regular employees
+    // set to report directly to the owner.
     const hodIds = await this.employeeModel
       .find({
-        reportsToTenantId: new Types.ObjectId(tenantUserId),
-        ...HOD_FILTER, // a real HoD, or a Manager acting as one
+        ...reportsToOwnerFilter(tenantUserId),
         employmentStatus: { $nin: ['terminated', 'resigned'] },
       })
       .distinct('_id');
@@ -705,14 +717,14 @@ export class PerformanceReviewService {
       throw new NotFoundException('The employee on this review was not found.');
     }
 
-    if (isHeadOfDepartment(subject)) {
+    if (isHeadOfDepartment(subject) || reportsToOwner(subject)) {
       const isTheirTenant =
         subject.reportsToTenantId &&
         subject.reportsToTenantId.toString() === callerUserId;
 
       if (!isTheirTenant) {
         throw new ForbiddenException(
-          "Only this Head of Department's tenant can review them.",
+          'Only the account owner can review this employee.',
         );
       }
       return;
