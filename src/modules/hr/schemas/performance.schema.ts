@@ -204,11 +204,13 @@ export class KpiDefinition {
   @Prop({ required: true })
   key: string; // stable identifier within the template, e.g. 'kpi_1'
 
-  @Prop({ required: true, trim: true })
+  // title / standard may be blank on a DRAFT template; the service enforces
+  // both when a template is published.
+  @Prop({ default: '', trim: true })
   title: string; // "Administrative Systems & Office Management"
 
-  @Prop({ required: true, trim: true })
-  performanceStandard: string; // the descriptive expectation text
+  @Prop({ default: '', trim: true })
+  performanceStandard: string; // the descriptive expectation text (bullet lines)
 
   @Prop({ required: true, min: 0, max: 1 })
   weight: number;
@@ -228,6 +230,15 @@ export class KpiTemplate {
 
   @Prop({ default: true })
   isActive: boolean;
+
+  /**
+   * 'draft'     — work in progress; weights may not total 100%. Ignored by
+   *               review cycles.
+   * 'published' — complete and usable. Templates created before this field
+   *               existed have no status and are treated as published.
+   */
+  @Prop({ type: String, enum: ['draft', 'published'], default: 'published' })
+  status: 'draft' | 'published';
 }
 
 export const KpiTemplateSchema = SchemaFactory.createForClass(KpiTemplate);

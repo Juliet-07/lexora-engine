@@ -10,6 +10,7 @@ import {
   IsDateString,
   IsMongoId,
   IsIn,
+  IsBoolean,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -19,6 +20,8 @@ import { Type } from 'class-transformer';
 
 export class KpiDefinitionDto {
   @ApiProperty() @IsString() key: string;
+  // Title/standard may be blank while a template is saved as a draft; they are
+  // checked when the template is published (see KpiTemplateService).
   @ApiProperty() @IsString() title: string;
   @ApiProperty() @IsString() performanceStandard: string;
   @ApiProperty({ description: 'Fraction, e.g. 0.20 for 20%' })
@@ -29,7 +32,25 @@ export class KpiDefinitionDto {
 }
 
 export class UpsertKpiTemplateDto {
+  @ApiPropertyOptional({
+    description:
+      'Id of an existing DRAFT template being edited (lets a draft be renamed)',
+  })
+  @IsOptional()
+  @IsMongoId()
+  templateId?: string;
+
   @ApiProperty() @IsString() jobTitle: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Save as a draft: weights need not total 100% and KPIs may be incomplete. ' +
+      'Drafts are not used by review cycles until published.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  saveAsDraft?: boolean;
+
   @ApiProperty({ type: [KpiDefinitionDto] })
   @IsArray()
   @ValidateNested({ each: true })

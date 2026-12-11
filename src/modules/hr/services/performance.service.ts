@@ -185,6 +185,9 @@ export class KpiTemplateService {
       tenantId: new Types.ObjectId(tenantId),
       jobTitle: { $regex: `^${escapeRegex(jobTitle)}$`, $options: 'i' },
       isActive: true,
+      // drafts are work in progress and must never feed a review cycle;
+      // templates saved before `status` existed have no value and count as published
+      status: { $ne: 'draft' },
     });
   }
 
@@ -192,19 +195,132 @@ export class KpiTemplateService {
     tenantId: string,
     dto: UpsertKpiTemplateDto,
   ): Promise<KpiTemplateDocument> {
-    const totalWeight = dto.kpis.reduce((sum, k) => sum + k.weight, 0);
+    const tId = new Types.ObjectId(tenantId);
+    const jobTitle = (dto.jobTitle ?? '').trim();
+    if (!jobTitle) {
+      throw new BadRequestException('Job title is required.');
+    }
+    const kpis = (dto.kpis ?? []).map((k) => ({
+      ...k,
+      title: (k.title ?? '').trim(),
+      performanceStandard: (k.performanceStandard ?? '').trim(),
+    }));
+
+    if (dto.saveAsDraft) {
+      return this.saveDraft(tId, jobTitle, kpis, dto.templateId);
+    }
+
+    // ── Publish: everything must be complete ──
+    if (kpis.length === 0) {
+      throw new BadRequestException('Add at least one KPI.');
+    }
+    const incomplete = kpis.findIndex(
+      (k) => !k.title || !k.performanceStandard,
+    );
+    if (incomplete >= 0) {
+      throw new BadRequestException(
+        `KPI ${incomplete + 1} needs a title and a performance standard.`,
+      );
+    }
+    const totalWeight = kpis.reduce((sum, k) => sum + k.weight, 0);
     if (Math.abs(totalWeight - 1) > 0.01) {
       throw new BadRequestException(
         `KPI weights must sum to 100% (currently ${(totalWeight * 100).toFixed(1)}%).`,
       );
     }
 
-    const tId = new Types.ObjectId(tenantId);
+    // Publishing a draft that was renamed: update that draft in place.
+    if (dto.templateId) {
+      const draft = await this.templateModel.findOne({
+        _id: dto.templateId,
+        tenantId: tId,
+        status: 'draft',
+      });
+      if (draft) {
+        await this.assertJobTitleFree(tId, jobTitle, draft._id);
+        draft.jobTitle = jobTitle;
+        draft.kpis = kpis as any;
+        draft.status = 'published';
+        draft.isActive = true;
+        return draft.save();
+      }
+    }
+
     return this.templateModel.findOneAndUpdate(
-      { tenantId: tId, jobTitle: dto.jobTitle },
-      { tenantId: tId, jobTitle: dto.jobTitle, kpis: dto.kpis, isActive: true },
+      { tenantId: tId, jobTitle },
+      { tenantId: tId, jobTitle, kpis, isActive: true, status: 'published' },
       { upsert: true, new: true },
     );
+  }
+
+  private async saveDraft(
+    tId: Types.ObjectId,
+    jobTitle: string,
+    kpis: any[],
+    templateId?: string,
+  ): Promise<KpiTemplateDocument> {
+    for (const k of kpis) {
+      if (k.weight < 0 || k.weight > 1) {
+        throw new BadRequestException('Each KPI weight must be 0–100%.');
+      }
+    }
+
+    // Editing an existing draft (possibly renaming it)
+    if (templateId) {
+      const draft = await this.templateModel.findOne({
+        _id: templateId,
+        tenantId: tId,
+      });
+      if (!draft) throw new NotFoundException('KPI template not found');
+      if (draft.status !== 'draft') {
+        throw new BadRequestException(
+          'This template is already published and cannot be turned back into a draft.',
+        );
+      }
+      await this.assertJobTitleFree(tId, jobTitle, draft._id);
+      draft.jobTitle = jobTitle;
+      draft.kpis = kpis as any;
+      return draft.save();
+    }
+
+    // New draft, or re-saving a draft found by job title
+    const existing = await this.templateModel.findOne({
+      tenantId: tId,
+      jobTitle,
+    });
+    if (existing && existing.status !== 'draft') {
+      throw new BadRequestException(
+        `A published KPI template already exists for "${jobTitle}". Edit that one instead — a draft would replace it.`,
+      );
+    }
+    if (existing) {
+      existing.kpis = kpis as any;
+      return existing.save();
+    }
+    return this.templateModel.create({
+      tenantId: tId,
+      jobTitle,
+      kpis,
+      isActive: true,
+      status: 'draft',
+    });
+  }
+
+  private async assertJobTitleFree(
+    tId: Types.ObjectId,
+    jobTitle: string,
+    exceptId: any,
+  ) {
+    const clash = await this.templateModel.findOne({
+      tenantId: tId,
+      jobTitle,
+      _id: { $ne: exceptId },
+    });
+    if (clash) {
+      throw new BadRequestException(
+        `A KPI template for "${jobTitle}" already exists.`,
+      );
+    }
   }
 
   async deleteTemplate(tenantId: string, templateId: string): Promise<void> {
