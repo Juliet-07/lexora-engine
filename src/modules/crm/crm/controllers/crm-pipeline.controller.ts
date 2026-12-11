@@ -40,7 +40,7 @@ import {
   UserType,
 } from 'src/common/interfaces/user-role.enum';
 import { ClientPipelineStage } from '../schemas';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 
 import { uploadsPath } from '../../../../common/upload/storage-paths';
 const leadDocumentStorage = diskStorage({
@@ -55,8 +55,8 @@ const leadDocumentStorage = diskStorage({
 
 @ApiTags('CRM — Pipeline (Tenant)')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('crm/leads')
 export class LeadController {
   constructor(private readonly leadService: LeadService) {}
@@ -237,8 +237,8 @@ export class LeadController {
 
 @ApiTags('CRM — Pipeline (Tenant)')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('crm/clients')
 export class ClientPipelineController {
   constructor(private readonly clientPipelineService: ClientPipelineService) {}

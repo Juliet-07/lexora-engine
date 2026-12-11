@@ -61,13 +61,13 @@ import {
   PlatformModuleKey,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 
 import { uploadsPath } from '../../../../common/upload/storage-paths';
 @ApiTags('CRM — Projects — Litigation (Tenant)')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('crm/litigation-cases')
 export class LitigationCaseController {
   constructor(private readonly service: LitigationCaseService) {}

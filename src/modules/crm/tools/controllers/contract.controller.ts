@@ -39,6 +39,7 @@ import {
   UserType,
 } from 'src/common/interfaces/user-role.enum';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 import { getMergeFieldRegistry } from 'src/common/utils/contract-merge-registry';
 import {
   ContractService,
@@ -81,8 +82,8 @@ import {
 import { uploadsPath } from '../../../../common/upload/storage-paths';
 @ApiTags('CRM — Tools — Contracts')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/comments')
 export class CommentController {
   constructor(private readonly service: CommentService) {}
@@ -683,8 +684,8 @@ const imageFileFilter = (_req: any, file: Express.Multer.File, cb: any) => {
 
 @ApiTags('CRM — Tools — Contracts')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/contract-templates')
 export class TenantContractTemplateController {
   constructor(private readonly service: TenantContractTemplateService) {}
@@ -747,8 +748,8 @@ export class TenantContractTemplateController {
 
 @ApiTags('CRM — Tools — Contracts')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/letterhead')
 export class TenantLetterheadController {
   constructor(private readonly service: TenantLetterheadService) {}

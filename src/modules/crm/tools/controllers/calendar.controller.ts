@@ -15,12 +15,12 @@ import {
   PlatformModuleKey,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 
 @ApiTags('CRM — Tools — Calendar')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/calendar')
 export class CalendarController {
   constructor(

@@ -28,12 +28,12 @@ import {
   UserType,
   PlatformModuleKey,
 } from '../../../common/interfaces/user-role.enum';
-import { RequiresModule } from '../../../common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../common/decorators/enforce-module.decorator';
 
 @ApiTags('HR — KPI Templates (Tenant)')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/performance/kpi-templates')
 export class KpiTemplateController {
   constructor(private readonly templateService: KpiTemplateService) {}
@@ -83,7 +83,7 @@ export class KpiTemplateController {
 @ApiTags('HR — Performance Frameworks (Tenant)')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/performance/frameworks')
 export class FrameworkController {
   constructor(private readonly frameworkService: FrameworkService) {}
@@ -135,7 +135,7 @@ export class FrameworkController {
 @ApiTags('HR — Review Cycles (Tenant)')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/performance/cycles')
 export class ReviewCycleController {
   constructor(private readonly cycleService: ReviewCycleService) {}
@@ -236,7 +236,7 @@ export class ReviewCycleController {
 @ApiTags('HR — Performance Reviews (Tenant/Manager)')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/performance/reviews')
 export class PerformanceReviewController {
   constructor(private readonly reviewService: PerformanceReviewService) {}
@@ -322,7 +322,7 @@ export class PerformanceReviewController {
 @ApiTags('HR — Probation (Tenant / HR)')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/probation')
 export class ProbationTenantController {
   constructor(private readonly probationService: ProbationService) {}

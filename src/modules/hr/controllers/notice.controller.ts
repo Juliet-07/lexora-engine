@@ -48,7 +48,7 @@ import {
   PlatformModuleKey,
   UserType,
 } from '../../../common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../common/decorators/enforce-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 import { uploadsPath } from '../../../common/upload/storage-paths';
@@ -98,7 +98,7 @@ const sizeLabel = (bytes: number) => {
 @ApiTags('HR — Notices (Tenant)')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/notices')
 export class NoticeTenantController {
   constructor(private readonly notices: NoticeService) {}

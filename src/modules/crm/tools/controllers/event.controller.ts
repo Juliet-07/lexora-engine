@@ -40,7 +40,7 @@ import {
   PlatformModuleKey,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 import { uploadsPath } from '../../../../common/upload/storage-paths';
@@ -79,8 +79,8 @@ const eventDocConfig = {
 
 @ApiTags('CRM — Tools — Events')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/events')
 export class EventController {
   constructor(

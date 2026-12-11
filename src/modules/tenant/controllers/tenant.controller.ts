@@ -21,6 +21,7 @@ import {
 import {
   UserType,
   TenantRole,
+  StaffRole,
 } from '../../../common/interfaces/user-role.enum';
 import { PaginationDto } from '../../../common/pagination.dto';
 import {
@@ -273,6 +274,7 @@ export class TenantController {
     TenantRole.TENANT_OWNER,
     TenantRole.TENANT_ADMIN,
     TenantRole.TENANT_MANAGER,
+    StaffRole.CRM_MANAGER,
   )
   @ApiOperation({ summary: 'Assign client to a team member' })
   assign(
@@ -291,6 +293,7 @@ export class TenantController {
     TenantRole.TENANT_OWNER,
     TenantRole.TENANT_ADMIN,
     TenantRole.TENANT_COMPLIANCE,
+    StaffRole.AML_COMPLIANCE_OFFICER,
   )
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -313,6 +316,7 @@ export class TenantController {
     TenantRole.TENANT_OWNER,
     TenantRole.TENANT_ADMIN,
     TenantRole.TENANT_COMPLIANCE,
+    StaffRole.AML_COMPLIANCE_OFFICER,
   )
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
@@ -335,6 +339,7 @@ export class TenantController {
     TenantRole.TENANT_OWNER,
     TenantRole.TENANT_ADMIN,
     TenantRole.TENANT_COMPLIANCE,
+    StaffRole.AML_COMPLIANCE_OFFICER,
   )
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reject a client [compliance]' })
@@ -353,6 +358,7 @@ export class TenantController {
     TenantRole.TENANT_OWNER,
     TenantRole.TENANT_ADMIN,
     TenantRole.TENANT_COMPLIANCE,
+    StaffRole.AML_COMPLIANCE_OFFICER,
   )
   @ApiOperation({
     summary: 'Reactivate a rejected/inactive client [owner, admin, compliance]',
@@ -508,6 +514,7 @@ export class TenantController {
     TenantRole.TENANT_OWNER,
     TenantRole.TENANT_ADMIN,
     TenantRole.TENANT_MANAGER,
+    StaffRole.CRM_MANAGER,
   )
   @ApiOperation({ summary: 'Update client status' })
   updateStatus(

@@ -7,13 +7,13 @@ import {
   PlatformModuleKey,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 
 // ── Tenant side: social links / address and the unsubscribed list ──
 @ApiTags('CRM — Tools — Email footer & unsubscribes')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/email-footer')
 export class EmailFooterController {
   constructor(private readonly service: EmailFooterService) {}

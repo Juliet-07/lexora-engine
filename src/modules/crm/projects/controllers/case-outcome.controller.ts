@@ -25,7 +25,7 @@ import {
   PlatformModuleKey,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 
 // The same endpoints serve both kinds of case. ADR cases record a
 // settlement or an award; litigation cases a consent judgment or a
@@ -39,8 +39,8 @@ const both = (p = '') => [adr(p), lit(p)];
 
 @ApiTags('CRM — Projects — Case outcomes (Tenant)')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller()
 export class CaseOutcomeController {
   constructor(private readonly service: CaseOutcomeService) {}

@@ -22,6 +22,7 @@ import { UserTypes, Roles, CurrentUser } from '../../common/decorators/index';
 import {
   UserType,
   TenantRole,
+  StaffRole,
   PlatformModuleKey,
 } from '../../common/interfaces/user-role.enum';
 import { PaginationDto } from '../../common/pagination.dto';
@@ -54,18 +55,21 @@ import {
 } from './dto/kyc.dto';
 import { StrStatus } from './schemas/str.schema';
 import { ReportsService } from './services/reports.service';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../common/decorators/enforce-module.decorator';
 
+// An AML Compliance Officer is an employee-typed account carrying the
+// staff role (not one of the tenant roles), so it is listed alongside them.
 const COMPLIANCE = [
   TenantRole.TENANT_OWNER,
   TenantRole.TENANT_ADMIN,
   TenantRole.TENANT_COMPLIANCE,
+  StaffRole.AML_COMPLIANCE_OFFICER,
 ];
 
 @ApiTags('KYC / AML')
 @ApiBearerAuth('bearerAuth')
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.KYC)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.KYC)
 @Controller('kyc')
 export class KycController {
   constructor(
@@ -666,11 +670,7 @@ export class KycController {
   }
 
   @Get('reports/export/:type')
-  @Roles(
-    TenantRole.TENANT_OWNER,
-    TenantRole.TENANT_ADMIN,
-    TenantRole.TENANT_COMPLIANCE,
-  )
+  @Roles(...COMPLIANCE)
   @ApiOperation({
     summary: 'Export report as CSV',
     description:
@@ -691,11 +691,7 @@ export class KycController {
   }
 
   @Get('reports/export-pdf/:type')
-  @Roles(
-    TenantRole.TENANT_OWNER,
-    TenantRole.TENANT_ADMIN,
-    TenantRole.TENANT_COMPLIANCE,
-  )
+  @Roles(...COMPLIANCE)
   @ApiOperation({
     summary: 'Export report as PDF',
     description:

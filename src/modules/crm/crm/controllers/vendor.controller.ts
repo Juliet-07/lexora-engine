@@ -36,7 +36,7 @@ import {
   PlatformModuleKey,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 
 import { uploadsPath } from '../../../../common/upload/storage-paths';
 const vendorEvidenceStorage = diskStorage({
@@ -51,8 +51,8 @@ const vendorEvidenceStorage = diskStorage({
 
 @ApiTags('CRM — Vendor Management')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('crm/vendors')
 export class VendorController {
   constructor(private readonly service: VendorService) {}

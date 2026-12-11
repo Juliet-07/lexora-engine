@@ -38,7 +38,7 @@ import {
   UserType,
   PlatformModuleKey,
 } from '../../../common/interfaces/user-role.enum';
-import { RequiresModule } from '../../../common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../common/decorators/enforce-module.decorator';
 import { User, UserDocument } from '../../auth/schemas/user.schema';
 import { resolveBusinessName } from '../../../common/utils/resolve-business-name.util';
 import { loadTenantCompany } from '../../../common/utils/contract-common-fields';
@@ -51,7 +51,7 @@ import { getMergeFieldRegistry } from '../../../common/utils/contract-merge-regi
 @ApiTags('HR — Contract Templates (Tenant)')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/contracts/templates')
 export class ContractTemplateController {
   constructor(private readonly templateService: ContractTemplateService) {}
@@ -88,7 +88,7 @@ export class ContractTemplateController {
 @ApiTags('HR — Contracts (Tenant)')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/contracts')
 export class ContractController {
   constructor(

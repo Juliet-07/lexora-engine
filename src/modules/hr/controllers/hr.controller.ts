@@ -69,7 +69,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { User, UserDocument } from 'src/modules/auth/schemas';
 import { resolveBusinessName } from 'src/common/utils/resolve-business-name.util';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../common/decorators/enforce-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 import { uploadsPath } from '../../../common/upload/storage-paths';
@@ -144,7 +144,7 @@ const courseFileFilter = (_req: any, file: Express.Multer.File, cb: any) => {
 @ApiTags('HR')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr')
 export class HrTenantController {
   constructor(

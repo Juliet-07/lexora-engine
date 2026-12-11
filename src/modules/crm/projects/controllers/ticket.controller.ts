@@ -27,14 +27,14 @@ import {
   PlatformModuleKey,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 
 // Deliberately no POST / here — tenants receive tickets, they don't
 // raise them. Creation only exists on the client-facing controller.
 @ApiTags('CRM — Projects — Service Desk (Tenant)')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('crm/tickets')
 export class TicketController {
   constructor(

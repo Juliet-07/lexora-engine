@@ -4,6 +4,7 @@ import { CurrentUser, Roles, UserTypes } from 'src/common/decorators';
 import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
 import {
   PlatformModuleKey,
+  StaffRole,
   TenantRole,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
@@ -36,6 +37,8 @@ export class HealthScoreController {
     TenantRole.TENANT_ADMIN,
     TenantRole.TENANT_MANAGER,
     TenantRole.TENANT_COMPLIANCE,
+    StaffRole.GRC_COMPLIANCE_OFFICER,
+    StaffRole.RISK_OFFICER,
   )
   @ApiOperation({
     summary:
@@ -55,6 +58,8 @@ export class HealthScoreController {
     TenantRole.TENANT_ADMIN,
     TenantRole.TENANT_MANAGER,
     TenantRole.TENANT_COMPLIANCE,
+    StaffRole.GRC_COMPLIANCE_OFFICER,
+    StaffRole.RISK_OFFICER,
   )
   @ApiOperation({
     summary: 'Save the MD/CEO note and the per-module commentary',

@@ -47,13 +47,13 @@ import {
   PlatformModuleKey,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 
 import { uploadsPath } from '../../../../common/upload/storage-paths';
 @ApiTags('CRM — Tools — Newsletters')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/segments')
 export class SegmentController {
   constructor(private readonly service: SegmentService) {}
@@ -134,8 +134,8 @@ const newsletterImageConfig = {
 
 @ApiTags('CRM — Tools — Newsletters')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/campaigns')
 export class CampaignController {
   constructor(private readonly service: CampaignService) {}
@@ -288,8 +288,8 @@ export class CampaignController {
 
 @ApiTags('CRM — Tools — Newsletters')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/newsletter-drafts')
 export class NewsletterDraftController {
   constructor(private readonly service: NewsletterDraftService) {}
@@ -323,8 +323,8 @@ export class NewsletterDraftController {
 
 @ApiTags('CRM — Tools — Newsletters')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.CRM)
 @Controller('tools/alerts')
 export class AlertController {
   constructor(private readonly service: AlertService) {}

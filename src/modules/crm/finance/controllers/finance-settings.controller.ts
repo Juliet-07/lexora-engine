@@ -32,7 +32,7 @@ import {
   PlatformModuleKey,
   UserType,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from 'src/common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../../common/decorators/enforce-module.decorator';
 import { FinanceSettingsService } from '../services/finance-settings.service';
 import { FinanceSettingsPreviewService } from '../services/finance-settings-preview.service';
 import { SetBaseCurrencyDto } from '../dtos/finance.dto';
@@ -46,8 +46,8 @@ const logoUpload = {
 // document looks like and how the finance module behaves.
 @ApiTags('CRM — Finance — Settings')
 @ApiBearerAuth()
-@UserTypes(UserType.TENANT)
-@RequiresModule(PlatformModuleKey.CRM, PlatformModuleKey.FINANCE)
+@UserTypes(UserType.TENANT, UserType.EMPLOYEE)
+@EnforceModule(PlatformModuleKey.FINANCE)
 @Controller('finance/settings')
 export class FinanceSettingsController {
   constructor(

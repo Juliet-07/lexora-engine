@@ -43,7 +43,7 @@ import {
   UserType,
   PlatformModuleKey,
 } from 'src/common/interfaces/user-role.enum';
-import { RequiresModule } from '../../../common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../common/decorators/enforce-module.decorator';
 import { diskStorage } from 'multer';
 import { extname, join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
@@ -97,7 +97,7 @@ const disputeDocumentFileFilter = (
 @ApiTags('HR — Disputes (Tenant)')
 @ApiBearerAuth()
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/disputes')
 export class DisputeTenantController {
   constructor(private readonly disputeService: DisputeService) {}

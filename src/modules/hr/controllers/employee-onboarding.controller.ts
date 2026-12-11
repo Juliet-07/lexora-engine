@@ -36,7 +36,7 @@ import {
   UserType,
   PlatformModuleKey,
 } from '../../../common/interfaces/user-role.enum';
-import { RequiresModule } from '../../../common/decorators/requires-module.decorator';
+import { EnforceModule } from '../../../common/decorators/enforce-module.decorator';
 import { MAX_UPLOAD_BYTES } from 'src/common/upload/upload-limits';
 
 import { uploadsPath } from '../../../common/upload/storage-paths';
@@ -69,7 +69,7 @@ const pdfFileFilter = (_req: any, file: Express.Multer.File, cb: any) => {
 @ApiTags('HR — Onboarding (Tenant)')
 @ApiBearerAuth('bearerAuth')
 @UserTypes(UserType.TENANT, UserType.EMPLOYEE)
-@RequiresModule(PlatformModuleKey.HR_PM)
+@EnforceModule(PlatformModuleKey.HR_PM)
 @Controller('hr/onboarding-documents')
 export class HrOnboardingController {
   constructor(private readonly onboardingService: OnboardingService) {}
