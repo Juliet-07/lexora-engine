@@ -22,6 +22,8 @@ import {
   mergeValueHtml,
 } from 'src/common/utils/contract-fields.util';
 import { decodeHtmlEntities } from 'src/common/utils/html-to-paragraphs.util';
+import { buildTocEntries } from 'src/common/utils/contract-structure.util';
+import { hasHouseStyle } from 'src/common/utils/contract-house-style.util';
 
 const has = (o: object | undefined | null, k: string) =>
   !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -207,8 +209,31 @@ export interface DealTocEntry {
  */
 export function buildDealToc(
   variables: Record<string, string> | undefined | null,
-  sections: { title?: string; level?: number }[],
+  sections: { title?: string; body?: string; level?: number }[],
 ): DealTocEntry[] {
+  // House-style contracts: the clauses ("1. PARTIES", "Schedule 1") are the
+  // contents, numbered across the whole document as they print. The text is
+  // not split at those paragraphs, so the sections' own titles (usually just
+  // the document title) are not a contents list.
+  if ((sections ?? []).some((s) => hasHouseStyle(s.body))) {
+    const joined = (sections ?? [])
+      .map((s) =>
+        hasHouseStyle(s.body)
+          ? (s.body ?? '')
+          : s.title && s.title !== 'Preamble'
+            ? `<h${s.level ?? 1}>${s.title}</h${s.level ?? 1}>${s.body ?? ''}`
+            : (s.body ?? ''),
+      )
+      .join('');
+    const found = buildTocEntries(renderDealContractBody(variables, joined));
+    if (found.length) {
+      const top = Math.min(...found.map((e) => e.level));
+      return found.map((e) => ({
+        level: e.level - top + 1,
+        title: decodeHtmlEntities(e.html.replace(/<[^>]+>/g, '')).trim(),
+      }));
+    }
+  }
   const rows = (sections ?? []).filter(
     (s) => s.title && s.title !== 'Preamble',
   );
