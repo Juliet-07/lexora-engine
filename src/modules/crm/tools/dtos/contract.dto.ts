@@ -176,6 +176,63 @@ export class UpdateContractGovernanceDto {
   riskClassification?: string;
 }
 
+// Edits to the Setup tab. Every field is optional — only what is sent
+// changes. Who the contract is with is chosen by `partyType`: a registered
+// client or vendor (name and email then come from that record), or an
+// external party whose name and email are typed here.
+export class UpdateContractSetupDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() title?: string;
+
+  @ApiPropertyOptional({ enum: ['client', 'vendor', 'external'] })
+  @IsOptional()
+  @IsEnum(['client', 'vendor', 'external'])
+  partyType?: 'client' | 'vendor' | 'external';
+  @ApiPropertyOptional() @IsOptional() @IsMongoId() clientId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsMongoId() vendorId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() counterparty?: string;
+  @ApiPropertyOptional() @IsOptional() @IsEmail() counterpartyEmail?: string;
+
+  // First party (the counterparty) — details that appear in the document.
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  clientRepresentativeName?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  clientRepresentativeTitle?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  clientRegisteredAddress?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() clientJurisdiction?: string;
+  // Second party (the firm).
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  leadProfessionalName?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  leadProfessionalTitle?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  tenantRegisteredAddress?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  tenantCompanyJurisdiction?: string;
+
+  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) value?: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() currency?: string;
+  @ApiPropertyOptional() @IsOptional() @IsDateString() effectiveOn?: string;
+  @ApiPropertyOptional() @IsOptional() @IsDateString() expiresOn?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() autoRenew?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) noticeDays?: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() owner?: string;
+}
+
 export class AddConditionPrecedentDto {
   @ApiProperty() @IsString() label: string;
   @ApiPropertyOptional() @IsOptional() @IsString() detail?: string;

@@ -259,6 +259,7 @@ export class MandateWorkspaceService {
       const event = {
         tenantId,
         clientUserId: String(mandate.clientUserId),
+        managerUserId: await this.managerUserId(mandate),
         mandateId,
         mandateName: mandate.name,
         author,
@@ -270,9 +271,20 @@ export class MandateWorkspaceService {
           : 'client.project.message',
         event,
       );
-    } catch {
-      /* best-effort */
+    } catch (err) {
+      console.error('Project message notification failed:', err);
     }
+  }
+
+  // The project manager (Head of Department of the mandate's team) as a
+  // login user, so they hear about the client's messages too.
+  private async managerUserId(mandate: any): Promise<string | null> {
+    if (!mandate?.managerEmployeeId) return null;
+    const emp = await this.employeeModel
+      .findById(mandate.managerEmployeeId)
+      .select('userId')
+      .lean();
+    return emp?.userId ? String(emp.userId) : null;
   }
 
   // ── Messages (tenant ↔ a specific employee) ─────────────────────
@@ -880,13 +892,14 @@ export class MandateWorkspaceService {
       this.eventEmitter.emit('tenant.project.client_document', {
         tenantId,
         clientUserId: String(mandate.clientUserId),
+        managerUserId: await this.managerUserId(mandate),
         clientName: mandate.clientName,
         mandateId,
         mandateName: mandate.name,
         fileName: file.originalname,
       });
-    } catch {
-      /* best-effort */
+    } catch (err) {
+      console.error('Project document notification failed:', err);
     }
   }
 

@@ -29,8 +29,8 @@ import {
   Inject,
   forwardRef,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model, Types } from 'mongoose';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
 import { Comment, CommentDocument, CommentSubjectType } from '../schemas';
@@ -81,6 +81,7 @@ import {
   CountersignToolContractDto,
   SubmitContractSignatureDto,
   UpdateContractGovernanceDto,
+  UpdateContractSetupDto,
   AddConditionPrecedentDto,
   SetConditionPrecedentSatisfiedDto,
 } from '../dtos';
@@ -345,6 +346,7 @@ export class ContractService {
     private readonly vendorModel: Model<VendorDocument>,
     private readonly eventEmitter: EventEmitter2,
     private readonly approvals: ApprovalWorkflowService,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
   private async nextRef(tenantId: Types.ObjectId): Promise<string> {
@@ -992,6 +994,274 @@ export class ContractService {
       c.riskClassification = dto.riskClassification;
     await c.save();
     return this.withLiveGovernanceData(tenantId, c.toObject());
+  }
+
+  // ── Setup tab edits ─────────────────────────────────────────────
+  // Parties, value, currency, dates and the other details captured when the
+  // contract was created. What may still change depends on how far the
+  // contract has gone: once it has been sent for signature the identity of
+  // the other party is fixed (the signing link went to that address), and
+  // once it has been signed the value and title are too — from then on
+  // those change through an amendment, not by editing the record.
+  async updateSetup(
+    tenantId: string,
+    id: string,
+    dto: UpdateContractSetupDto,
+    user?: RequestUser,
+  ) {
+    const c = await this.model.findOne({
+      _id: id,
+      tenantId: new Types.ObjectId(tenantId),
+    });
+    if (!c) throw new NotFoundException('Contract not found');
+
+    const signedOff =
+      c.signatureStatus === SignatureStatus.SIGNED ||
+      c.signatureStatus === SignatureStatus.COUNTERSIGNED;
+    const identityLocked =
+      c.signatureStatus !== SignatureStatus.NOT_SENT &&
+      c.signatureStatus !== SignatureStatus.DECLINED;
+    const onboardingLinked =
+      c.origin === 'kyc_onboarding' || c.origin === 'board_onboarding';
+
+    const changesParty =
+      dto.partyType !== undefined ||
+      dto.clientId !== undefined ||
+      dto.vendorId !== undefined ||
+      dto.counterparty !== undefined ||
+      dto.counterpartyEmail !== undefined;
+    if (changesParty && onboardingLinked) {
+      throw new ConflictException(
+        'This contract belongs to an onboarding — change who it is with from the onboarding record.',
+      );
+    }
+    if (changesParty && identityLocked) {
+      throw new ConflictException(
+        signedOff
+          ? 'This contract has been signed, so who it is with can no longer be changed. Use an amendment to change the terms.'
+          : 'This contract has been sent for signature to the current address, so who it is with can no longer be changed. Decline or recall it first.',
+      );
+    }
+    if (
+      signedOff &&
+      (dto.value !== undefined ||
+        dto.currency !== undefined ||
+        dto.title !== undefined)
+    ) {
+      throw new ConflictException(
+        'This contract has been signed, so its title and value can no longer be edited. Use an amendment to change the terms.',
+      );
+    }
+
+    // Anything that changes what the document is about voids a previous
+    // approval, and is refused while the contract is with the approvers.
+    const material =
+      changesParty ||
+      [
+        'title',
+        'value',
+        'currency',
+        'effectiveOn',
+        'expiresOn',
+        'clientRepresentativeName',
+        'clientRepresentativeTitle',
+        'clientRegisteredAddress',
+        'clientJurisdiction',
+        'leadProfessionalName',
+        'leadProfessionalTitle',
+        'tenantRegisteredAddress',
+        'tenantCompanyJurisdiction',
+      ].some((k) => (dto as any)[k] !== undefined);
+    if (material) {
+      await this.guardApprovalOnEdit(c, user, 'The contract setup was edited');
+    }
+
+    if (dto.title !== undefined) {
+      if (!dto.title.trim())
+        throw new BadRequestException('The contract needs a title.');
+      c.title = dto.title.trim();
+    }
+
+    const choosesParty =
+      dto.partyType !== undefined ||
+      dto.clientId !== undefined ||
+      dto.vendorId !== undefined;
+    if (changesParty && !choosesParty && (c.clientId || c.vendorId)) {
+      throw new BadRequestException(
+        'This party is a registered record, so its name and email come from that record. Switch it to an external party to type different details.',
+      );
+    }
+    if (changesParty) {
+      const type =
+        dto.partyType ??
+        (dto.clientId ? 'client' : dto.vendorId ? 'vendor' : undefined) ??
+        (c.clientId ? 'client' : c.vendorId ? 'vendor' : 'external');
+      if (type === 'client') {
+        const clientId = dto.clientId ?? (c.clientId ? String(c.clientId) : '');
+        if (!clientId)
+          throw new BadRequestException('Pick the registered client.');
+        const party = await this.resolveClientDisplay(tenantId, clientId);
+        c.clientId = new Types.ObjectId(clientId);
+        c.vendorId = null;
+        c.counterparty = party!.name;
+        c.counterpartyEmail = party!.email;
+        if (c.origin === 'vendor') c.origin = 'crm';
+      } else if (type === 'vendor') {
+        const vendorId = dto.vendorId ?? (c.vendorId ? String(c.vendorId) : '');
+        if (!vendorId)
+          throw new BadRequestException('Pick the registered vendor.');
+        const party = await this.resolveVendorDisplay(tenantId, vendorId);
+        c.vendorId = new Types.ObjectId(vendorId);
+        c.clientId = null;
+        c.counterparty = party!.name;
+        c.counterpartyEmail = party!.email;
+        c.origin = 'vendor';
+      } else {
+        // External party — the name and email are whatever was typed. A
+        // registered client's or vendor's own name and email are not
+        // editable here; they belong to that record.
+        const linked = !!c.clientId || !!c.vendorId;
+        const switching = dto.partyType === 'external';
+        if (linked && !switching) {
+          throw new BadRequestException(
+            'This party is a registered record, so its name and email come from that record. Switch it to an external party to type different details.',
+          );
+        }
+        const name = (dto.counterparty ?? c.counterparty ?? '').trim();
+        const email = (dto.counterpartyEmail ?? c.counterpartyEmail ?? '')
+          .trim()
+          .toLowerCase();
+        if (!name || !email)
+          throw new BadRequestException(
+            'An external party needs both a name and an email address.',
+          );
+        c.clientId = null;
+        c.vendorId = null;
+        c.counterparty = name;
+        c.counterpartyEmail = email;
+        if (c.origin === 'vendor') c.origin = 'crm';
+      }
+    }
+
+    const text = [
+      'clientRepresentativeName',
+      'clientRepresentativeTitle',
+      'clientRegisteredAddress',
+      'clientJurisdiction',
+      'leadProfessionalName',
+      'leadProfessionalTitle',
+      'tenantRegisteredAddress',
+      'tenantCompanyJurisdiction',
+      'owner',
+    ] as const;
+    for (const k of text) {
+      if (dto[k] !== undefined) (c as any)[k] = dto[k].trim();
+    }
+    if (dto.value !== undefined) c.value = dto.value;
+    if (dto.currency !== undefined && dto.currency.trim())
+      c.currency = dto.currency.trim().toUpperCase();
+    if (dto.effectiveOn !== undefined)
+      c.effectiveOn = dto.effectiveOn ? new Date(dto.effectiveOn) : null;
+    if (dto.expiresOn !== undefined) c.expiresOn = new Date(dto.expiresOn);
+    if (dto.autoRenew !== undefined) c.autoRenew = dto.autoRenew;
+    if (dto.noticeDays !== undefined) c.noticeDays = dto.noticeDays;
+
+    c.interactions.push({
+      type: ToolContractInteractionType.UPDATED,
+      occurredAt: new Date(),
+      actor: 'tenant',
+      message: 'Contract setup details were edited',
+      tenantUserId: null,
+    } as any);
+    c.markModified('approval');
+    await c.save();
+    return this.withLiveGovernanceData(tenantId, c.toObject());
+  }
+
+  // ── Delete a contract and everything that hangs off it ──────────
+  // What is attached to a contract, so the tenant sees what goes before
+  // confirming. Works on collections by name (same approach as the
+  // mandate delete) so this module needs no imports from the ones that
+  // merely point at a contract.
+  private contractLinks(tenantId: string, id: string) {
+    const contractId = new Types.ObjectId(id);
+    const tId = new Types.ObjectId(tenantId);
+    const idText = String(id);
+    // notifications carry the screen they open, which ends in the contract id
+    const linkEndsWithId = { link: { $regex: `/${idText}$` } };
+    return {
+      contractId,
+      tId,
+      tokens: { contractId },
+      comments: {
+        tenantId: tId,
+        subjectType: 'Contract',
+        subjectId: contractId,
+      },
+      tenantNotifications: { tenantId: tId, ...linkEndsWithId },
+      clientNotifications: { tenantId: tId, ...linkEndsWithId },
+    };
+  }
+
+  async getDeleteImpact(tenantId: string, id: string) {
+    const c = await this.model
+      .findOne({ _id: id, tenantId: new Types.ObjectId(tenantId) })
+      .lean();
+    if (!c) throw new NotFoundException('Contract not found');
+    const l = this.contractLinks(tenantId, id);
+    const col = (n: string) => this.connection.collection(n);
+    const [signingLinks, comments, tenantNotes, clientNotes, boardMembers] =
+      await Promise.all([
+        col('crm_tools_contract_signing_tokens').countDocuments(l.tokens),
+        col('crm_comments').countDocuments(l.comments),
+        col('tenant_notifications').countDocuments(l.tenantNotifications),
+        col('client_notifications').countDocuments(l.clientNotifications),
+        col('grc_board_members').countDocuments({ contractId: l.contractId }),
+      ]);
+    const signed =
+      c.signatureStatus === SignatureStatus.SIGNED ||
+      c.signatureStatus === SignatureStatus.COUNTERSIGNED;
+    return {
+      ref: c.ref,
+      title: c.title,
+      stage: c.stage,
+      signatureStatus: c.signatureStatus,
+      signed,
+      active:
+        c.stage === ContractStage.ACTIVE || c.stage === ContractStage.RENEWAL,
+      origin: c.origin,
+      removes: {
+        contract: 1,
+        obligations: c.obligations?.length ?? 0,
+        negotiationRounds: c.rounds?.length ?? 0,
+        variations: c.variations?.length ?? 0,
+        signingLinks,
+        comments,
+        notifications: tenantNotes + clientNotes,
+      },
+      detaches: { boardMembers },
+    };
+  }
+
+  // Permanent. The contract record (with its obligations, negotiation
+  // rounds, variations, approval trail, signatures and activity) goes, and
+  // so does everything stored about it elsewhere: signing links, comment
+  // threads, and notifications that point at it. A board member's
+  // appointment-letter link is cleared rather than the member removed.
+  async deleteContract(tenantId: string, id: string) {
+    const impact = await this.getDeleteImpact(tenantId, id);
+    const l = this.contractLinks(tenantId, id);
+    const col = (n: string) => this.connection.collection(n);
+    await col('crm_tools_contract_signing_tokens').deleteMany(l.tokens);
+    await col('crm_comments').deleteMany(l.comments);
+    await col('tenant_notifications').deleteMany(l.tenantNotifications);
+    await col('client_notifications').deleteMany(l.clientNotifications);
+    await col('grc_board_members').updateMany(
+      { contractId: l.contractId },
+      { $set: { contractId: null } },
+    );
+    await this.model.deleteOne({ _id: l.contractId, tenantId: l.tId });
+    return { deleted: true, ...impact };
   }
 
   // ── Conditions precedent — real, tenant-defined checklist. ─────

@@ -489,48 +489,65 @@ export class TenantNotificationService {
   }
 
   // ── Client ↔ firm project communication ──────────────────────────
-  // The client wrote on a project or filed a document into it. Goes to the
-  // client's assigned relationship manager, or the firm owner when none is
-  // set — the same routing as the client's service-desk replies — and (like
-  // every tenant notification) is emailed as well as shown in the bell.
+  // The client wrote on a project or filed a document into it. Everyone
+  // answerable for the project hears about it: the firm owner, the client's
+  // assigned relationship manager and the project's manager (the team's
+  // Head of Department) — each once, even if they are the same person.
+  // Like every tenant notification it is emailed as well as shown in the
+  // bell.
+  private async projectRecipients(e: {
+    tenantId: string;
+    clientUserId: string;
+    managerUserId?: string | null;
+  }): Promise<string[]> {
+    const rm = await this.resolveRecipient(e.tenantId, e.clientUserId);
+    return [
+      ...new Set([e.tenantId, rm, e.managerUserId].filter(Boolean) as string[]),
+    ];
+  }
+
   @OnEvent('tenant.project.client_message')
   async onProjectClientMessage(e: {
     tenantId: string;
     clientUserId: string;
+    managerUserId?: string | null;
     mandateName: string;
     author: string;
     preview: string;
   }) {
-    const recipient = await this.resolveRecipient(e.tenantId, e.clientUserId);
-    await this.create(
-      e.tenantId,
-      recipient,
-      TenantNotificationType.PROJECT,
-      `New message from ${e.author}`,
-      e.preview
-        ? `On "${e.mandateName}": ${e.preview}`
-        : `On "${e.mandateName}".`,
-      '/crm/mandates',
-    );
+    for (const recipient of await this.projectRecipients(e)) {
+      await this.create(
+        e.tenantId,
+        recipient,
+        TenantNotificationType.PROJECT,
+        `New message from ${e.author}`,
+        e.preview
+          ? `On "${e.mandateName}": ${e.preview}`
+          : `On "${e.mandateName}".`,
+        '/crm/mandates',
+      );
+    }
   }
 
   @OnEvent('tenant.project.client_document')
   async onProjectClientDocument(e: {
     tenantId: string;
     clientUserId: string;
+    managerUserId?: string | null;
     clientName: string;
     mandateName: string;
     fileName: string;
   }) {
-    const recipient = await this.resolveRecipient(e.tenantId, e.clientUserId);
-    await this.create(
-      e.tenantId,
-      recipient,
-      TenantNotificationType.PROJECT,
-      `${e.clientName} sent a document`,
-      `"${e.fileName}" was uploaded to "${e.mandateName}" and is waiting to be filed.`,
-      '/crm/mandates',
-    );
+    for (const recipient of await this.projectRecipients(e)) {
+      await this.create(
+        e.tenantId,
+        recipient,
+        TenantNotificationType.PROJECT,
+        `${e.clientName} sent a document`,
+        `"${e.fileName}" was uploaded to "${e.mandateName}" and is waiting to be filed.`,
+        '/crm/mandates',
+      );
+    }
   }
 
   // ── Vendor approval — real notification in both directions. ──

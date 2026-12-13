@@ -65,6 +65,7 @@ import {
   DeclineContractSigningDto,
   UpdateClauseChangeStatusDto,
   UpdateContractGovernanceDto,
+  UpdateContractSetupDto,
   AddConditionPrecedentDto,
   SetConditionPrecedentSatisfiedDto,
 } from '../dtos';
@@ -402,6 +403,50 @@ export class ContractController {
     @CurrentUser('tenantId') t: string,
   ) {
     return this.service.setObligationDone(t || u, id, obligationId, dto);
+  }
+
+  // ── Setup tab ─────────────────────────────────────────────
+  @Patch(':id/setup')
+  @ApiOperation({
+    summary:
+      'Edit the contract setup — parties, value, currency, dates and the other details',
+  })
+  updateSetup(
+    @Param('id') id: string,
+    @Body() dto: UpdateContractSetupDto,
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.service.updateSetup(t || u, id, dto, user);
+  }
+
+  // ── Delete ────────────────────────────────────────────────
+  @Get(':id/delete-impact')
+  @UserTypes(UserType.TENANT)
+  @ApiOperation({ summary: 'What deleting this contract would remove' })
+  deleteImpact(
+    @Param('id') id: string,
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+  ) {
+    return this.service.getDeleteImpact(t || u, id);
+  }
+
+  // Account owner only (the method-level restriction overrides the
+  // controller's, so employees get a 403) — deleting is permanent.
+  @Delete(':id')
+  @UserTypes(UserType.TENANT)
+  @ApiOperation({
+    summary:
+      'Delete a contract and everything about it (account owner only, permanent)',
+  })
+  deleteContract(
+    @Param('id') id: string,
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+  ) {
+    return this.service.deleteContract(t || u, id);
   }
 
   // ── Governance panel ──────────────────────────────────────
