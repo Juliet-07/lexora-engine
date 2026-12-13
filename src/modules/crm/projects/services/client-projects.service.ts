@@ -23,6 +23,7 @@ import {
 } from '../dtos';
 import { KbArticleService } from './kb-article.service';
 import { TicketService } from './ticket.service';
+import { TicketAttachmentInput } from '../ticket-attachments';
 
 // Simpler than the employee case: Mandate.clientUserId already IS
 // the client's own real User id directly (that's exactly what
@@ -119,7 +120,13 @@ export class ClientProjectsService {
     mandateId: string,
   ) {
     await this.getAuthorizedMandate(tenantId, clientUserId, mandateId);
-    return this.workspaceService.getDocuments(tenantId, mandateId);
+    // the firm's internal filing folder is never part of the client's view
+    return this.workspaceService.getDocuments(
+      tenantId,
+      mandateId,
+      undefined,
+      true,
+    );
   }
 
   async uploadDocument(
@@ -164,12 +171,14 @@ export class ClientTicketsService {
     clientUserId: string,
     clientName: string,
     dto: CreateTicketDto,
+    attachments: TicketAttachmentInput[] = [],
   ) {
     const ticket = await this.ticketService.create(
       tenantId,
       clientUserId,
       clientName,
       dto,
+      attachments,
     );
     this.eventEmitter.emit('tenant.ticket.created', {
       tenantId,
@@ -211,11 +220,17 @@ export class ClientTicketsService {
     clientUserId: string,
     ticketId: string,
     clientName: string,
-    body: string,
+    body: string | undefined,
+    attachments: TicketAttachmentInput[] = [],
   ) {
     await this.getOwnedTicket(tenantId, clientUserId, ticketId);
     const dto: AddTicketNoteDto = { author: clientName, body, internal: false };
-    const ticket = await this.ticketService.addNote(tenantId, ticketId, dto);
+    const ticket = await this.ticketService.addNote(
+      tenantId,
+      ticketId,
+      dto,
+      attachments,
+    );
     this.eventEmitter.emit('tenant.ticket.client_replied', {
       tenantId,
       clientUserId,

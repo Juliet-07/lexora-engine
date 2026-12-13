@@ -4,6 +4,7 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { TicketAttachmentInput } from '../ticket-attachments';
 import { Cron } from '@nestjs/schedule';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -100,6 +101,7 @@ export class TicketService {
     clientUserId: string,
     clientName: string,
     dto: CreateTicketDto,
+    attachments: TicketAttachmentInput[] = [],
   ) {
     const tId = new Types.ObjectId(tenantId);
     const ref = await this.nextRef(tId);
@@ -108,6 +110,7 @@ export class TicketService {
       ref,
       subject: dto.subject,
       description: dto.description,
+      attachments,
       clientUserId: new Types.ObjectId(clientUserId),
       clientName,
       category: dto.category,
@@ -294,12 +297,22 @@ export class TicketService {
     return this.normalize(t.toObject());
   }
 
-  async addNote(tenantId: string, id: string, dto: AddTicketNoteDto) {
+  async addNote(
+    tenantId: string,
+    id: string,
+    dto: AddTicketNoteDto,
+    attachments: TicketAttachmentInput[] = [],
+  ) {
+    const body = (dto.body ?? '').trim();
+    if (!body && attachments.length === 0) {
+      throw new BadRequestException('Write a message or attach a file');
+    }
     const t = await this.getRawDoc(tenantId, id);
     t.notes.push({
       author: dto.author,
       internal: dto.internal ?? true,
-      body: dto.body,
+      body,
+      attachments,
       at: new Date(),
     } as any);
     await t.save();

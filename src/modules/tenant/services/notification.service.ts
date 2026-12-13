@@ -488,6 +488,51 @@ export class TenantNotificationService {
     );
   }
 
+  // ── Client ↔ firm project communication ──────────────────────────
+  // The client wrote on a project or filed a document into it. Goes to the
+  // client's assigned relationship manager, or the firm owner when none is
+  // set — the same routing as the client's service-desk replies — and (like
+  // every tenant notification) is emailed as well as shown in the bell.
+  @OnEvent('tenant.project.client_message')
+  async onProjectClientMessage(e: {
+    tenantId: string;
+    clientUserId: string;
+    mandateName: string;
+    author: string;
+    preview: string;
+  }) {
+    const recipient = await this.resolveRecipient(e.tenantId, e.clientUserId);
+    await this.create(
+      e.tenantId,
+      recipient,
+      TenantNotificationType.PROJECT,
+      `New message from ${e.author}`,
+      e.preview
+        ? `On "${e.mandateName}": ${e.preview}`
+        : `On "${e.mandateName}".`,
+      '/crm/mandates',
+    );
+  }
+
+  @OnEvent('tenant.project.client_document')
+  async onProjectClientDocument(e: {
+    tenantId: string;
+    clientUserId: string;
+    clientName: string;
+    mandateName: string;
+    fileName: string;
+  }) {
+    const recipient = await this.resolveRecipient(e.tenantId, e.clientUserId);
+    await this.create(
+      e.tenantId,
+      recipient,
+      TenantNotificationType.PROJECT,
+      `${e.clientName} sent a document`,
+      `"${e.fileName}" was uploaded to "${e.mandateName}" and is waiting to be filed.`,
+      '/crm/mandates',
+    );
+  }
+
   // ── Vendor approval — real notification in both directions. ──
   @OnEvent('employee.vendor_approval.assigned')
   async onVendorApprovalAssigned(e: {

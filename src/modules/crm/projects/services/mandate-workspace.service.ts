@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -19,6 +20,8 @@ import {
   MandateDocumentDocument,
   ClientDocStatus,
   DEFAULT_MANDATE_FOLDERS,
+  INTERNAL_FOLDER,
+  isInternalFolder,
   MandateEmployeeThreadRead,
   MandateEmployeeThreadReadDocument,
 } from '../schemas';
@@ -227,7 +230,49 @@ export class MandateWorkspaceService {
       author: dto.author,
       body: dto.body,
     });
+    await this.notifyProjectMessage(
+      tenantId,
+      mandateId,
+      direction,
+      dto.author,
+      dto.body,
+    );
     return created.toObject();
+  }
+
+  // Tells whoever did NOT write the message: the client (in-app + email)
+  // when the firm writes, the firm when the client writes. Best-effort —
+  // a notification problem must never make a saved message look failed.
+  private async notifyProjectMessage(
+    tenantId: string,
+    mandateId: string,
+    direction: MessageDirection,
+    author: string,
+    body: string,
+  ) {
+    try {
+      const mandate: any = await this.mandateService.getById(
+        tenantId,
+        mandateId,
+      );
+      if (!mandate?.clientUserId) return;
+      const event = {
+        tenantId,
+        clientUserId: String(mandate.clientUserId),
+        mandateId,
+        mandateName: mandate.name,
+        author,
+        preview: (body ?? '').trim().slice(0, 160),
+      };
+      this.eventEmitter.emit(
+        direction === MessageDirection.CLIENT
+          ? 'tenant.project.client_message'
+          : 'client.project.message',
+        event,
+      );
+    } catch {
+      /* best-effort */
+    }
   }
 
   // ── Messages (tenant ↔ a specific employee) ─────────────────────
@@ -724,26 +769,51 @@ export class MandateWorkspaceService {
       this.mandateService.getById(tenantId, mandateId),
       this.documentModel.distinct('folder', { tenantId: tId, mandateId: mId }),
     ]);
-    return Array.from(
+    const all = Array.from(
       new Set([
         ...DEFAULT_MANDATE_FOLDERS,
+        INTERNAL_FOLDER,
         ...(mandate as any).customFolders,
         ...docFolders,
       ]),
     );
+    // however it was typed, the internal folder is one folder with its
+    // canonical name (a stray "internal filing" folder is merged into it)
+    return Array.from(
+      new Set(all.map((f) => (isInternalFolder(f) ? INTERNAL_FOLDER : f))),
+    );
   }
 
   async addFolder(tenantId: string, mandateId: string, folder: string) {
+    if (isInternalFolder(folder)) return this.getFolders(tenantId, mandateId);
     await this.mandateService.addCustomFolder(tenantId, mandateId, folder);
     return this.getFolders(tenantId, mandateId);
   }
 
-  async getDocuments(tenantId: string, mandateId: string, folder?: string) {
+  /**
+   * `forClient` is the client portal's view: everything except the internal
+   * folder, which is never sent to a client, whatever they ask for.
+   */
+  async getDocuments(
+    tenantId: string,
+    mandateId: string,
+    folder?: string,
+    forClient = false,
+  ) {
+    if (forClient && isInternalFolder(folder)) return [];
     const query: any = {
       tenantId: new Types.ObjectId(tenantId),
       mandateId: new Types.ObjectId(mandateId),
     };
-    if (folder) query.folder = folder;
+    if (folder)
+      query.folder = isInternalFolder(folder) ? INTERNAL_FOLDER : folder;
+    if (forClient) {
+      // whatever folder was asked for, the internal one is never returned
+      query.folder = {
+        ...(folder ? { $eq: folder } : {}),
+        $not: new RegExp(`^\\s*${INTERNAL_FOLDER}\\s*$`, 'i'),
+      };
+    }
     // Documents still pending client filing don't show up in their
     // folder listing until accepted — matches the confirmed
     // prototype's filesIn() exclusion exactly.
@@ -774,10 +844,13 @@ export class MandateWorkspaceService {
     file: Express.Multer.File,
     fromClient = false,
   ) {
+    if (fromClient && isInternalFolder(folder)) {
+      throw new ForbiddenException('That folder is not available.');
+    }
     const created = await this.documentModel.create({
       tenantId: new Types.ObjectId(tenantId),
       mandateId: new Types.ObjectId(mandateId),
-      folder,
+      folder: isInternalFolder(folder) ? INTERNAL_FOLDER : folder,
       name: file.originalname,
       fileUrl: `/uploads/crm/mandates/${file.filename}`,
       size: file.size,
@@ -789,7 +862,32 @@ export class MandateWorkspaceService {
       // client" inbox already expects a document to arrive.
       status: fromClient ? ClientDocStatus.PENDING : null,
     });
+    if (fromClient) await this.notifyClientDocument(tenantId, mandateId, file);
     return created.toObject();
+  }
+
+  private async notifyClientDocument(
+    tenantId: string,
+    mandateId: string,
+    file: Express.Multer.File,
+  ) {
+    try {
+      const mandate: any = await this.mandateService.getById(
+        tenantId,
+        mandateId,
+      );
+      if (!mandate?.clientUserId) return;
+      this.eventEmitter.emit('tenant.project.client_document', {
+        tenantId,
+        clientUserId: String(mandate.clientUserId),
+        clientName: mandate.clientName,
+        mandateId,
+        mandateName: mandate.name,
+        fileName: file.originalname,
+      });
+    } catch {
+      /* best-effort */
+    }
   }
 
   async fileClientDocument(
@@ -804,7 +902,12 @@ export class MandateWorkspaceService {
         tenantId: new Types.ObjectId(tenantId),
         mandateId: new Types.ObjectId(mandateId),
       },
-      { $set: { folder, status: ClientDocStatus.FILED } },
+      {
+        $set: {
+          folder: isInternalFolder(folder) ? INTERNAL_FOLDER : folder,
+          status: ClientDocStatus.FILED,
+        },
+      },
       { new: true },
     );
     if (!doc) throw new NotFoundException('Document not found');

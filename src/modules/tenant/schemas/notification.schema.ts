@@ -8,6 +8,7 @@ export enum TenantNotificationType {
   COMPLIANCE = 'Compliance',
   DOCUMENT = 'Document',
   HR = 'HR',
+  PROJECT = 'Project',
   GENERAL = 'General',
 }
 

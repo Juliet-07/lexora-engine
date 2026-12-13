@@ -2,6 +2,8 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { OnEvent } from '@nestjs/event-emitter';
+import { User, UserDocument } from '../../auth/schemas/user.schema';
+import { EmailService } from '../../../common/utils/mailing/email.service';
 import {
   ClientNotification,
   ClientNotificationDocument,
@@ -59,7 +61,38 @@ export class ClientNotificationService {
   constructor(
     @InjectModel(ClientNotification.name)
     private readonly model: Model<ClientNotificationDocument>,
+    @InjectModel(User.name)
+    private readonly userModel: Model<UserDocument>,
+    private readonly mailService: EmailService,
   ) {}
+
+  // Same email the tenant side uses, addressed to the client and pointing at
+  // the client portal. Never throws — the in-app record matters more than
+  // the email, and a mail outage must not undo it.
+  private async emailClient(
+    clientUserId: string,
+    title: string,
+    description: string,
+    link: string | null,
+  ) {
+    try {
+      const client = await this.userModel
+        .findById(clientUserId)
+        .select('email firstName')
+        .lean();
+      if (!client?.email) return;
+      await this.mailService.sendTenantNotification({
+        to: client.email,
+        firstName: client.firstName ?? 'there',
+        title,
+        description,
+        link,
+        appUrl: process.env.CLIENT_APP_URL || '',
+      });
+    } catch (err) {
+      console.error('Failed to send client notification email:', err);
+    }
+  }
 
   // ── Real creation — only ever called internally, by the event
   // listeners below reacting to something that actually happened. ──
@@ -240,6 +273,33 @@ export class ClientNotificationService {
       e.subject,
       '/service-desk',
     );
+  }
+
+  // The firm wrote to the client on a project — shown in the portal bell
+  // (with the chime) and emailed.
+  @OnEvent('client.project.message')
+  async onProjectMessage(e: {
+    tenantId: string;
+    clientUserId: string;
+    mandateId: string;
+    mandateName: string;
+    author: string;
+    preview: string;
+  }) {
+    const title = `New message on ${e.mandateName}`;
+    const description = e.preview
+      ? `${e.author}: ${e.preview}`
+      : `${e.author} sent you a message.`;
+    const link = `/projects/${e.mandateId}`;
+    await this.create(
+      e.tenantId,
+      e.clientUserId,
+      ClientNotificationType.PROJECT,
+      title,
+      description,
+      link,
+    );
+    await this.emailClient(e.clientUserId, title, description, link);
   }
 
   @OnEvent('client.newsletter.sent')

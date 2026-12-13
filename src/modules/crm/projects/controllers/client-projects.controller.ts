@@ -7,8 +7,9 @@ import {
   Query,
   UseInterceptors,
   UploadedFile,
+  UploadedFiles,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname, join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
@@ -34,6 +35,11 @@ import {
 import { CurrentUser, UserTypes } from 'src/common/decorators';
 import { UserType } from 'src/common/interfaces/user-role.enum';
 
+import {
+  MAX_TICKET_ATTACHMENTS,
+  ticketAttachmentOptions,
+  toTicketAttachments,
+} from '../ticket-attachments';
 import { uploadsPath } from '../../../../common/upload/storage-paths';
 const documentStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -136,14 +142,27 @@ export class ClientProjectsController {
 export class ClientTicketsController {
   constructor(private readonly service: ClientTicketsService) {}
 
+  // Accepts plain JSON as before, or multipart/form-data when the client
+  // attaches files (field name "files").
   @Post()
-  @ApiOperation({ summary: 'Raise a new ticket' })
+  @UseInterceptors(
+    FilesInterceptor('files', MAX_TICKET_ATTACHMENTS, ticketAttachmentOptions),
+  )
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiOperation({ summary: 'Raise a new ticket (optionally with attachments)' })
   raiseTicket(
     @Body() dto: CreateTicketDto,
+    @UploadedFiles() files: Express.Multer.File[],
     @CurrentUser('sub') u: string,
     @CurrentUser('tenantId') t: string,
   ) {
-    return this.service.raiseTicket(t || u, u, dto.clientName, dto);
+    return this.service.raiseTicket(
+      t || u,
+      u,
+      dto.clientName,
+      dto,
+      toTicketAttachments(files),
+    );
   }
 
   @Get()
@@ -166,16 +185,29 @@ export class ClientTicketsController {
   }
 
   @Post(':id/reply')
+  @UseInterceptors(
+    FilesInterceptor('files', MAX_TICKET_ATTACHMENTS, ticketAttachmentOptions),
+  )
+  @ApiConsumes('multipart/form-data', 'application/json')
   @ApiOperation({
-    summary: 'Reply on my own ticket — always sent to the tenant',
+    summary:
+      'Reply on my own ticket (optionally with attachments) — always sent to the tenant',
   })
   reply(
     @Param('id') id: string,
     @Body() dto: ReplyTicketDto,
+    @UploadedFiles() files: Express.Multer.File[],
     @CurrentUser('sub') u: string,
     @CurrentUser('tenantId') t: string,
   ) {
-    return this.service.reply(t || u, u, id, dto.clientName, dto.body);
+    return this.service.reply(
+      t || u,
+      u,
+      id,
+      dto.clientName,
+      dto.body,
+      toTicketAttachments(files),
+    );
   }
 
   @Post(':id/rate')

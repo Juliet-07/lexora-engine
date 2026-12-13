@@ -7,13 +7,22 @@ import {
   Param,
   Query,
   BadRequestException,
+  UseInterceptors,
+  UploadedFiles,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   ApiTags,
   ApiBearerAuth,
   ApiOperation,
   ApiQuery,
+  ApiConsumes,
 } from '@nestjs/swagger';
+import {
+  MAX_TICKET_ATTACHMENTS,
+  ticketAttachmentOptions,
+  toTicketAttachments,
+} from '../ticket-attachments';
 import { TicketService, MandateService, TimeEntryService } from '../services';
 import {
   AssignTicketDto,
@@ -182,13 +191,21 @@ export class TicketController {
   }
 
   @Post(':id/notes')
-  @ApiOperation({ summary: 'Add a note — internal or sent to the client' })
+  @UseInterceptors(
+    FilesInterceptor('files', MAX_TICKET_ATTACHMENTS, ticketAttachmentOptions),
+  )
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiOperation({
+    summary:
+      'Add a note — internal or sent to the client — optionally with attachments',
+  })
   addNote(
     @Param('id') id: string,
     @Body() dto: AddTicketNoteDto,
+    @UploadedFiles() files: Express.Multer.File[],
     @CurrentUser('sub') u: string,
     @CurrentUser('tenantId') t: string,
   ) {
-    return this.service.addNote(t || u, id, dto);
+    return this.service.addNote(t || u, id, dto, toTicketAttachments(files));
   }
 }

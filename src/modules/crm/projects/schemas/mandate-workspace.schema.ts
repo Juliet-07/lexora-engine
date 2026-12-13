@@ -108,6 +108,14 @@ export const DEFAULT_MANDATE_FOLDERS = [
   'Client submissions',
 ];
 
+// The firm's private filing folder. It is always there on every mandate, for
+// the tenant's own people only: the client portal never lists what is in it
+// and cannot upload into it (enforced in MandateWorkspaceService and
+// ClientProjectsService, not only hidden in the UI).
+export const INTERNAL_FOLDER = 'Internal filing';
+export const isInternalFolder = (folder?: string | null) =>
+  (folder ?? '').trim().toLowerCase() === INTERNAL_FOLDER.toLowerCase();
+
 @Schema({ timestamps: true, collection: 'crm_mandate_documents' })
 export class MandateDocumentEntry {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })

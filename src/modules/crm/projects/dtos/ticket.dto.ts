@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString,
@@ -47,11 +48,27 @@ export class UpdateTicketStatusDto {
 
 export class AddTicketNoteDto {
   @ApiProperty() @IsString() author: string;
-  @ApiProperty() @IsString() body: string;
+  // May be blank when the reply is attachments only (checked in the
+  // service, which knows whether any files came with it).
+  @ApiPropertyOptional() @IsOptional() @IsString() body?: string;
   // Whether this note is internal-only vs sent to the client — set
   // by the caller (tenant/employee), never relevant on the client's
   // own reply, which is always non-internal by construction.
-  @ApiPropertyOptional() @IsOptional() @IsBoolean() internal?: boolean;
+  // Sent as multipart text when files are attached, so "false" has to be
+  // read as false (implicit conversion would turn any non-empty string
+  // into true and leak an internal note to the client — or the reverse).
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(({ obj, key }) => {
+    // read the raw value — by now `value` has already been through implicit
+    // conversion, which turns the text "false" into true
+    const raw = obj[key];
+    if (raw === 'true' || raw === true) return true;
+    if (raw === 'false' || raw === false) return false;
+    return raw;
+  })
+  @IsBoolean()
+  internal?: boolean;
 }
 
 export class RateTicketDto {
@@ -61,7 +78,7 @@ export class RateTicketDto {
 
 export class ReplyTicketDto {
   @ApiProperty() @IsString() clientName: string;
-  @ApiProperty() @IsString() body: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() body?: string;
 }
 
 export class CreateKbArticleDto {

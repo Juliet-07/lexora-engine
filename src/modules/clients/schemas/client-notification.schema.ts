@@ -10,6 +10,7 @@ export enum ClientNotificationType {
   ONBOARDING = 'Onboarding',
   NEWSLETTER = 'Newsletter',
   CASE = 'Case',
+  PROJECT = 'Project',
   GENERAL = 'General',
 }
 

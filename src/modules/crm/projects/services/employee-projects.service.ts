@@ -1,3 +1,4 @@
+import { TicketAttachmentInput } from '../ticket-attachments';
 import {
   isHeadOfDepartment,
   ledTeamIds,
@@ -968,9 +969,10 @@ export class MyTicketsService {
     userId: string,
     ticketId: string,
     dto: AddTicketNoteDto,
+    attachments: TicketAttachmentInput[] = [],
   ) {
     await this.getOwnedTicket(tenantId, userId, ticketId);
-    return this.ticketService.addNote(tenantId, ticketId, dto);
+    return this.ticketService.addNote(tenantId, ticketId, dto, attachments);
   }
 }
 

@@ -49,12 +49,28 @@ export const SLA_TARGET_HRS_BY_PRIORITY: Record<TicketPriority, number> = {
   [TicketPriority.LOW]: 48,
 };
 
+// A file attached to a ticket or to one reply on it. Stored under
+// /uploads/crm/tickets/ with an unguessable name; the original filename is
+// kept only for display.
+@Schema({ _id: true })
+export class TicketAttachment {
+  @Prop({ required: true }) name: string;
+  @Prop({ required: true }) fileUrl: string;
+  @Prop({ default: 0 }) size: number;
+  @Prop({ default: '' }) mimeType: string;
+}
+export const TicketAttachmentSchema =
+  SchemaFactory.createForClass(TicketAttachment);
+
 @Schema({ _id: true })
 export class TicketNote {
   @Prop({ required: true }) author: string;
   @Prop({ default: true }) internal: boolean;
-  @Prop({ required: true }) body: string;
+  // May be empty when the reply is attachments only.
+  @Prop({ default: '' }) body: string;
   @Prop({ required: true, default: Date.now }) at: Date;
+  @Prop({ type: [TicketAttachmentSchema], default: [] })
+  attachments: TicketAttachment[];
 }
 export const TicketNoteSchema = SchemaFactory.createForClass(TicketNote);
 
@@ -66,6 +82,9 @@ export class Ticket {
   @Prop({ required: true }) ref: string;
   @Prop({ required: true, trim: true }) subject: string;
   @Prop({ default: '' }) description: string;
+  // Files the client attached when raising the ticket.
+  @Prop({ type: [TicketAttachmentSchema], default: [] })
+  attachments: TicketAttachment[];
 
   @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
   clientUserId: Types.ObjectId;
