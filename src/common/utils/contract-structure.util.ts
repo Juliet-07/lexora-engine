@@ -27,6 +27,13 @@
 
 import { parse } from 'node-html-parser';
 import {
+  applyHouseNumbering,
+  hasHouseStyle,
+  houseHeadingText,
+  kindOf,
+  refreshHouseNumbering,
+} from './contract-house-style.util';
+import {
   renderContractBody,
   renderContractBodyMarked,
 } from './contract-fields.util';
@@ -54,8 +61,25 @@ const hasContent = (html: string | undefined | null): boolean =>
 export function buildTocEntries(bodyHtml: string): TocEntry[] {
   if (!bodyHtml?.trim()) return [];
   const root = parse(bodyHtml);
+  // House-style contracts: the clause headings and schedules are the
+  // contents, numbered as they will print ("1. DEFINITIONS").
+  const numbered = hasHouseStyle(bodyHtml)
+    ? new Map(applyHouseNumbering(root).map((b) => [b.el, b]))
+    : null;
   const entries: TocEntry[] = [];
-  for (const el of root.querySelectorAll('h1, h2, h3')) {
+  for (const el of root.querySelectorAll(
+    'h1, h2, h3, [data-lx="h"], [data-lx="sch"]',
+  )) {
+    const kind = kindOf(el);
+    if (kind === 'h' || kind === 'sch') {
+      const b = numbered?.get(el);
+      if (!b || (!el.text.trim() && kind === 'h')) continue;
+      entries.push({
+        level: 1,
+        html: escapeText(houseHeadingText(el, b.num)),
+      });
+      continue;
+    }
     if (!el.text.trim()) continue;
     entries.push({
       level: Number(el.tagName.toLowerCase().slice(1)),
@@ -65,6 +89,8 @@ export function buildTocEntries(bodyHtml: string): TocEntry[] {
   return entries;
 }
 
+const escapeText = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
@@ -95,7 +121,9 @@ export function composeContractDocument(parts: {
   tocTitle?: string | null;
   body: string;
 }): string {
-  const body = parts.body ?? '';
+  // numbers of a house-style body are always recomputed (it may have been
+  // assembled from clauses or edited somewhere that does not number)
+  const body = refreshHouseNumbering(parts.body ?? '');
   const out: string[] = [];
   if (hasContent(parts.cover)) {
     out.push(`<section data-contract-part="cover">${parts.cover}</section>`);

@@ -1,4 +1,10 @@
 import { parse, HTMLElement, Node } from 'node-html-parser';
+import {
+  applyHouseNumbering,
+  hasHouseStyle,
+  kindOf,
+  type HouseBlock,
+} from '../contract-house-style.util';
 
 type FontCategory = 'sans' | 'serif' | 'mono';
 
@@ -39,6 +45,8 @@ function fontCategoryFor(fontFamilyValue: string): FontCategory {
     v.includes('times') ||
     v.includes('georgia') ||
     v.includes('garamond') ||
+    v.includes('cambria') ||
+    v.includes('book antiqua') ||
     v.includes('serif')
   ) {
     return 'serif';
@@ -97,7 +105,7 @@ function extractInlineStyle(el: HTMLElement, inherited: TextStyle): TextStyle {
   const alignMatch = styleAttr.match(
     /text-align:\s*(left|center|right|justify)/,
   );
-  const sizeMatch = styleAttr.match(/font-size:\s*(\d+(?:\.\d+)?)px/);
+  const sizeMatch = styleAttr.match(/font-size:\s*(\d+(?:\.\d+)?)(px|pt)/);
   const familyMatch = styleAttr.match(/font-family:\s*([^;]+)/);
   const faceAttr =
     el.tagName?.toLowerCase() === 'font' ? el.getAttribute?.('face') : null;
@@ -105,8 +113,10 @@ function extractInlineStyle(el: HTMLElement, inherited: TextStyle): TextStyle {
   return {
     ...inherited,
     align: (alignMatch?.[1] as TextStyle['align']) ?? inherited.align,
+    // the editor writes px (or pt, in the contract house style); a point is
+    // already a point, a px is three quarters of one
     fontSize: sizeMatch
-      ? parseFloat(sizeMatch[1]) * PX_TO_PT
+      ? parseFloat(sizeMatch[1]) * (sizeMatch[2] === 'pt' ? 1 : PX_TO_PT)
       : inherited.fontSize,
     fontCategory: familyMatch
       ? fontCategoryFor(familyMatch[1])
@@ -157,10 +167,22 @@ export function renderRichText(doc: PDFKit.PDFDocument, html: string): void {
     return;
   }
   const root = parse(html);
-  for (const child of root.childNodes) {
-    renderBlock(doc, child, DEFAULT_STYLE);
+  // House-style contracts (paragraphs typed h / c1 / c2 / a / r / sch): the
+  // numbers are worked out here, so the PDF never shows a stale number.
+  houseMeta = hasHouseStyle(html)
+    ? new Map(applyHouseNumbering(root).map((b) => [b.el, b]))
+    : null;
+  try {
+    for (const child of root.childNodes) {
+      renderBlock(doc, child, DEFAULT_STYLE);
+    }
+  } finally {
+    houseMeta = null;
   }
 }
+
+// Set for the duration of one renderRichText call (it is synchronous).
+let houseMeta: Map<HTMLElement, HouseBlock> | null = null;
 
 function renderBlock(
   doc: PDFKit.PDFDocument,
@@ -193,6 +215,28 @@ function renderBlock(
   const part = el.getAttribute?.('data-contract-part');
   if (tag === 'section' && part) {
     renderContractPart(doc, el, part, style);
+    return;
+  }
+
+  // In a house-style document an ordinary paragraph is body text: justified,
+  // 6 pt after, like the numbered ones around it.
+  const house =
+    houseMeta?.get(el) ??
+    (houseMeta &&
+    tag === 'p' &&
+    !hasBlockChild(el) &&
+    !el.getAttribute('data-toc-entry')
+      ? ({
+          el,
+          kind: 'cont',
+          num: '',
+          ref: '',
+          indentPt: 0,
+          numberPt: 0,
+        } as HouseBlock)
+      : undefined);
+  if (house) {
+    renderHouseParagraph(doc, el, house, style);
     return;
   }
 
@@ -264,6 +308,72 @@ function renderBlock(
   }
 
   renderInlineParagraph(doc, el, style);
+}
+
+// A paragraph of the contract house style: Aptos-style 11 pt (Helvetica here),
+// single spacing, 6 pt after, justified; headings bold capitals, left-aligned,
+// 12 pt before and kept with what follows; a schedule starts a new page. The
+// number hangs in its own column and the text wraps at the text indent.
+function renderHouseParagraph(
+  doc: PDFKit.PDFDocument,
+  el: HTMLElement,
+  b: HouseBlock,
+  style: TextStyle,
+): void {
+  const heading = b.kind === 'h' || b.kind === 'sch';
+  const explicitAlign = /text-align:/.test(el.getAttribute('style') ?? '');
+  const base: TextStyle = {
+    ...style,
+    bold: heading || style.bold,
+    align: heading ? 'left' : explicitAlign ? style.align : 'justify',
+  };
+  const runs: { text: string; style: TextStyle }[] = [];
+  collectInlineRuns(el, base, runs);
+  if (heading) {
+    for (const r of runs) r.text = r.text.toUpperCase();
+  }
+  const size = base.fontSize ?? 11;
+  const top = doc.page.margins.top;
+  const bottom = doc.page.height - doc.page.margins.bottom;
+  const lineH = doc.font(fontFor(base)).fontSize(size).currentLineHeight(true);
+
+  if (b.kind === 'sch' && doc.y > top + 1) doc.addPage();
+  if (b.kind === 'h') {
+    // 12 pt before, and never left alone at the foot of a page
+    if (doc.y + 12 + lineH * 3 > bottom) doc.addPage();
+    else if (doc.y > top + 1) doc.y += 12;
+  } else if (doc.y + lineH > bottom) {
+    doc.addPage();
+  }
+
+  let hang: Parameters<typeof layoutRuns>[6];
+  let indent = b.indentPt;
+  const text = runs
+    .map((r) => r.text)
+    .join('')
+    .trim();
+  if (heading) {
+    // "1.  DEFINITIONS" — the number runs on into the heading text
+    runs.unshift({
+      text: b.num ? `${b.num}${text ? '  ' : ''}` : '',
+      style: base,
+    });
+  } else if (b.num) {
+    hang = {
+      label: b.num,
+      x: doc.page.margins.left + b.indentPt,
+      font: fontFor(base),
+      size,
+    };
+    indent = b.indentPt + b.numberPt;
+  }
+  if (!runs.some((r) => r.text.trim()) && !hang) {
+    doc.y += 6;
+    return;
+  }
+  if (hang && !text) runs.push({ text: ' ', style: base });
+  layoutRuns(doc, runs, base.align, size, indent, undefined, hang);
+  doc.y += heading && b.kind === 'sch' ? 12 : 6;
 }
 
 function renderContractPart(
@@ -375,6 +485,7 @@ function layoutRuns(
   defaultSize: number,
   indent: number,
   prefix?: string,
+  hang?: { label: string; x: number; font: string; size: number },
 ): void {
   type Atom = {
     text: string;
@@ -443,6 +554,12 @@ function layoutRuns(
     else if (align === 'justify' && idx < lines.length - 1) {
       const gaps = ln.filter((a) => a.space).length;
       if (gaps) extra = (maxWidth - natural) / gaps;
+    }
+    if (hang && idx === 0) {
+      doc
+        .font(hang.font)
+        .fontSize(hang.size)
+        .text(hang.label, hang.x, y, { lineBreak: false });
     }
     for (const a of ln) {
       if (!a.space)
