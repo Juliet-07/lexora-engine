@@ -284,8 +284,10 @@ export const ToolContractSignatureRecordSchema = SchemaFactory.createForClass(
 export class ToolContractTenantSignatureRecord {
   @Prop({ required: true }) signedAt: Date;
   @Prop({ required: true }) signerName: string;
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
-  signedByUserId: Types.ObjectId;
+  // Empty when the second party is an outside party signing through its own
+  // link (the firm only drafted the contract) — see tenantIsParty.
+  @Prop({ type: Types.ObjectId, ref: 'User', default: null })
+  signedByUserId: Types.ObjectId | null;
   @Prop({ default: null }) signatureImageData: string | null;
   @Prop({ default: null }) stampImageData: string | null;
   @Prop({ default: null }) ipAddress: string | null;
@@ -293,6 +295,22 @@ export class ToolContractTenantSignatureRecord {
 }
 export const ToolContractTenantSignatureRecordSchema =
   SchemaFactory.createForClass(ToolContractTenantSignatureRecord);
+
+// The second party of a contract the firm only DRAFTED (it is not a party
+// itself). An outside business that is neither a client nor a user of the
+// platform: they review and sign through their own emailed link.
+@Schema({ _id: false })
+export class ToolContractSecondParty {
+  @Prop({ default: '' }) name: string;
+  @Prop({ default: '', lowercase: true, trim: true }) email: string;
+  @Prop({ default: '' }) representativeName: string;
+  @Prop({ default: '' }) representativeTitle: string;
+  @Prop({ default: '' }) address: string;
+  @Prop({ default: '' }) jurisdiction: string;
+}
+export const ToolContractSecondPartySchema = SchemaFactory.createForClass(
+  ToolContractSecondParty,
+);
 
 // Named ToolContract, not Contract — HR already has its own class
 // literally named Contract (employment contracts), and Mongoose
@@ -455,6 +473,22 @@ export class ToolContract {
   signature: ToolContractSignatureRecord | null;
   @Prop({ type: ToolContractTenantSignatureRecordSchema, default: null })
   tenantSignature: ToolContractTenantSignatureRecord | null;
+
+  // Is the firm itself a party to this contract? Normally yes (it signs
+  // second, as the countersigner). When false the firm only drafted it for
+  // two other parties: the "second party" below signs through its own
+  // link and the firm's own details are never put into the document.
+  @Prop({ default: true }) tenantIsParty: boolean;
+  @Prop({ type: ToolContractSecondPartySchema, default: null })
+  secondParty: ToolContractSecondParty | null;
+  // Print the firm's letterhead / logo on this contract's PDFs. Off for a
+  // contract that is not the firm's own.
+  @Prop({ default: true }) showLetterhead: boolean;
+  // How the editor treats the text: 'house' = the numbered house style
+  // with its checks, 'free' = the person's own formatting. null = decided
+  // from how the contract was made (template → house, own text → free).
+  @Prop({ type: String, enum: ['house', 'free'], default: null })
+  styleMode: 'house' | 'free' | null;
   @Prop({ default: null }) signedCopySentAt: Date | null;
   @Prop({ default: null }) declinedAt: Date | null;
   @Prop({ default: null }) declineReason: string | null;
@@ -640,6 +674,10 @@ export class ToolContractSigningToken {
   @Prop({ required: true }) expiresAt: Date;
   @Prop({ default: null }) consumedAt: Date | null;
   @Prop({ required: true, lowercase: true }) issuedToEmail: string;
+  // Which party this link is for. Only a contract the firm merely drafted
+  // has a 'second' link; every other link is the first party's.
+  @Prop({ type: String, enum: ['first', 'second'], default: 'first' })
+  party: 'first' | 'second';
 }
 export const ToolContractSigningTokenSchema = SchemaFactory.createForClass(
   ToolContractSigningToken,

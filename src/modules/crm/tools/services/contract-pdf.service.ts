@@ -26,7 +26,11 @@ export class ToolContractPdfService {
     firmName: string,
     title: string,
     letterheadPath: string | null,
+    brand = true,
   ) {
+    // A contract that is not the firm's own carries none of its branding: no
+    // logo, no firm name, the text simply starts at the top margin.
+    if (!brand) return;
     // Older records hold an absolute path from before files moved to the
     // storage root; map it onto the current root.
     const letterhead = letterheadPath
@@ -73,6 +77,7 @@ export class ToolContractPdfService {
     contract: ToolContractDocument_,
     firmName: string,
     letterheadPath: string | null,
+    brand = true,
   ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({ size: 'A4', margin: 50 });
@@ -86,6 +91,7 @@ export class ToolContractPdfService {
         firmName,
         'Fully Executed Agreement',
         letterheadPath,
+        brand,
       );
 
       doc.fillColor(INK);
@@ -189,7 +195,9 @@ export class ToolContractPdfService {
         .fillColor(MUTED)
         .font('Helvetica')
         .text(
-          `${firmName} · Generated ${new Date().toLocaleDateString()}`,
+          brand
+            ? `${firmName} · Generated ${new Date().toLocaleDateString()}`
+            : `Fully executed · Generated ${new Date().toLocaleDateString()}`,
           50,
           doc.page.height - 40,
           { width: doc.page.width - 100, align: 'center' },
@@ -208,6 +216,7 @@ export class ToolContractPdfService {
     title: string,
     firmName: string,
     letterheadPath: string | null,
+    brand = true,
   ): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({ size: 'A4', margin: 50 });
@@ -216,7 +225,7 @@ export class ToolContractPdfService {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
-      this.drawHeader(doc, firmName, title, letterheadPath);
+      this.drawHeader(doc, firmName, title, letterheadPath, brand);
 
       doc.fillColor(INK);
       renderRichText(doc, renderedBody);
@@ -226,7 +235,9 @@ export class ToolContractPdfService {
         .fillColor(MUTED)
         .font('Helvetica')
         .text(
-          `${firmName} · For review — not yet signed · Generated ${new Date().toLocaleDateString()}`,
+          brand
+            ? `${firmName} · For review — not yet signed · Generated ${new Date().toLocaleDateString()}`
+            : `For review — not yet signed · Generated ${new Date().toLocaleDateString()}`,
           50,
           doc.page.height - 40,
           { width: doc.page.width - 100, align: 'center' },

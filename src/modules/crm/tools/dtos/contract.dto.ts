@@ -33,7 +33,37 @@ export class ToggleReactionDto {
   @ApiProperty() @IsString() author: string;
 }
 
-export class CreateContractDto {
+// Who the contract is between when the firm is NOT one of the parties (it
+// only drafts the document), how it is dressed, and how it is edited.
+// Shared by creating a contract, generating one from a template, and the
+// setup editor.
+export class ContractDrafterFieldsDto {
+  // false = the firm only drafted this for two other parties
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() tenantIsParty?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() secondPartyName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsEmail() secondPartyEmail?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  secondPartyRepresentativeName?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  secondPartyRepresentativeTitle?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() secondPartyAddress?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  secondPartyJurisdiction?: string;
+  // Print the firm's letterhead / logo on this contract's PDFs
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() showLetterhead?: boolean;
+  @ApiPropertyOptional({ enum: ['house', 'free'] })
+  @IsOptional()
+  @IsEnum(['house', 'free'])
+  styleMode?: 'house' | 'free';
+}
+
+export class CreateContractDto extends ContractDrafterFieldsDto {
   @ApiProperty() @IsString() title: string;
   // Real link to a registered client — when set, name/email are
   // derived from the real client record server-side, never trusted
@@ -62,6 +92,9 @@ export class CreateContractDto {
   // Real, directly-authored contract content — lets a tenant type
   // the contract text themselves without needing a template first.
   @ApiPropertyOptional() @IsOptional() @IsString() content?: string;
+  // Put the cover page and / or a contents page in front of the text
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() withCover?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() withContents?: boolean;
 }
 
 export class AddClauseChangeDto {
@@ -180,7 +213,7 @@ export class UpdateContractGovernanceDto {
 // changes. Who the contract is with is chosen by `partyType`: a registered
 // client or vendor (name and email then come from that record), or an
 // external party whose name and email are typed here.
-export class UpdateContractSetupDto {
+export class UpdateContractSetupDto extends ContractDrafterFieldsDto {
   @ApiPropertyOptional() @IsOptional() @IsString() title?: string;
 
   @ApiPropertyOptional({ enum: ['client', 'vendor', 'external'] })
@@ -275,7 +308,7 @@ export class UploadTenantTemplateDto {
 
 // ── E-signature workflow ────────────────────────────────────────
 
-export class GenerateFromTemplateDto {
+export class GenerateFromTemplateDto extends ContractDrafterFieldsDto {
   @ApiProperty() @IsMongoId() templateId: string;
   @ApiProperty({ enum: ['platform', 'tenant'] })
   @IsEnum(['platform', 'tenant'])
@@ -404,4 +437,15 @@ export class SubmitContractSignatureDto {
 
 export class DeclineContractSigningDto {
   @ApiPropertyOptional() @IsOptional() @IsString() reason?: string;
+}
+
+// Cover page and contents page of a contract's own document.
+export class UpdateContractStructureDto {
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() cover?: boolean;
+  // The cover page's own html; left out = keep it, or build the standard one
+  @ApiPropertyOptional() @IsOptional() @IsString() coverHtml?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() contents?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() contentsTitle?: string;
+  // Put the standard cover page back, built from the contract's details
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() resetCover?: boolean;
 }

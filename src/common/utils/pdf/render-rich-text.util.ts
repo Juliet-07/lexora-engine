@@ -1,3 +1,4 @@
+import * as PDFDocument from 'pdfkit';
 import { parse, HTMLElement, Node } from 'node-html-parser';
 import {
   applyHouseNumbering,
@@ -166,19 +167,77 @@ export function renderRichText(doc: PDFKit.PDFDocument, html: string): void {
       .text('(No minutes recorded.)', { align: 'left' });
     return;
   }
+  // A contents page lists the page each heading lands on, which is only
+  // known once the document has been laid out. So it is laid out once on a
+  // scratch document first (same page size, margins and starting point) to
+  // learn the page numbers, then for real with the numbers filled in. The
+  // numbers take the same room as the placeholders, so the pages do not move.
+  if (/data-toc-entry/.test(html) && !tocCtx) {
+    const probe = new PDFDocument({
+      size: [doc.page.width, doc.page.height],
+      margins: { ...doc.page.margins },
+      bufferPages: true,
+    });
+    probe.on('data', () => undefined);
+    probe.x = doc.x;
+    probe.y = doc.y;
+    const ctx: TocContext = { mode: 'collect', pages: [], next: 0 };
+    tocCtx = ctx;
+    try {
+      renderTree(probe, html);
+      probe.end();
+    } finally {
+      tocCtx = null;
+    }
+    tocCtx = { mode: 'use', pages: ctx.pages, next: 0 };
+    try {
+      renderTree(doc, html);
+    } finally {
+      tocCtx = null;
+    }
+    return;
+  }
+  renderTree(doc, html);
+}
+
+function renderTree(doc: PDFKit.PDFDocument, html: string): void {
   const root = parse(html);
   // House-style contracts (paragraphs typed h / c1 / c2 / a / r / sch): the
   // numbers are worked out here, so the PDF never shows a stale number.
   houseMeta = hasHouseStyle(html)
     ? new Map(applyHouseNumbering(root).map((b) => [b.el, b]))
     : null;
+  inBody = false;
+  partsStarted = 0;
   try {
     for (const child of root.childNodes) {
       renderBlock(doc, child, DEFAULT_STYLE);
     }
   } finally {
     houseMeta = null;
+    inBody = false;
   }
+}
+
+// The page each contents-page heading lands on. `collect` runs on the scratch
+// document and records them in order; `use` reads them back on the real one.
+interface TocContext {
+  mode: 'collect' | 'use';
+  pages: number[];
+  next: number;
+}
+let tocCtx: TocContext | null = null;
+// True while the body part of a structured contract is being drawn (the
+// headings of the cover and contents pages are not contents entries).
+let inBody = false;
+// How many parts (cover, contents, body) of a structured contract have been
+// started, so the first one stays on the first page.
+let partsStarted = 0;
+
+/** Called right after a contents-worthy heading has been drawn. */
+function noteHeadingPage(doc: PDFKit.PDFDocument): void {
+  if (!tocCtx || !inBody || tocCtx.mode !== 'collect') return;
+  tocCtx.pages.push(doc.bufferedPageRange().count);
 }
 
 // Set for the duration of one renderRichText call (it is synchronous).
@@ -218,6 +277,12 @@ function renderBlock(
     return;
   }
 
+  // A page break the person put in the text.
+  if (el.getAttribute?.('data-page-break') !== undefined && tag === 'div') {
+    if (doc.y > doc.page.margins.top + 1) doc.addPage();
+    return;
+  }
+
   // In a house-style document an ordinary paragraph is body text: justified,
   // 6 pt after, like the numbered ones around it.
   const house =
@@ -249,6 +314,7 @@ function renderBlock(
       undefined,
       style.fontSize ?? HEADING_SIZES[tag],
     );
+    if (el.text.trim()) noteHeadingPage(doc);
     doc.moveDown(0.2);
     return;
   }
@@ -373,6 +439,7 @@ function renderHouseParagraph(
   }
   if (hang && !text) runs.push({ text: ' ', style: base });
   layoutRuns(doc, runs, base.align, size, indent, undefined, hang);
+  if ((b.kind === 'h' && text) || b.kind === 'sch') noteHeadingPage(doc);
   doc.y += heading && b.kind === 'sch' ? 12 : 6;
 }
 
@@ -382,14 +449,21 @@ function renderContractPart(
   part: string,
   style: TextStyle,
 ): void {
+  const first = partsStarted++ === 0;
   if (part === 'cover') {
     doc.moveDown(8);
     const centred: TextStyle = { ...style, align: 'center' };
     for (const child of el.childNodes) renderBlock(doc, child, centred);
     return;
   }
-  doc.addPage();
   if (part === 'toc') {
+    const entries = el.childNodes.filter(
+      (c) => (c as HTMLElement).getAttribute?.('data-toc-entry') !== undefined,
+    ) as HTMLElement[];
+    // a contents page with nothing to list is not printed
+    if (!entries.length) return;
+    if (!first) doc.addPage();
+    let n = 0;
     for (const child of el.childNodes) {
       const c = child as HTMLElement;
       if (c.tagName?.toLowerCase() === 'h2') {
@@ -397,25 +471,71 @@ function renderContractPart(
         renderInlineParagraph(doc, c, { ...style, bold: true }, undefined, 18);
         doc.moveDown(0.8);
       } else if (c.getAttribute?.('data-toc-entry') !== undefined) {
-        // Indent each entry by its heading depth.
         const level = Number(c.getAttribute('data-level')) || 1;
-        const x = doc.x;
-        doc.x = x + (level - 1) * 18;
-        renderInlineParagraph(
-          doc,
-          c,
-          { ...style, bold: level === 1 },
-          undefined,
-          level === 1 ? 11 : 10.5,
-        );
-        doc.x = x;
+        const page = tocCtx?.mode === 'use' ? tocCtx.pages[n] : undefined;
+        n++;
+        renderTocEntry(doc, c, level, page, style);
       } else {
         renderBlock(doc, child, style);
       }
     }
     return;
   }
-  for (const child of el.childNodes) renderBlock(doc, child, style);
+  if (!first) doc.addPage();
+  inBody = true;
+  try {
+    for (const child of el.childNodes) renderBlock(doc, child, style);
+  } finally {
+    inBody = false;
+  }
+}
+
+// One line of the contents: the heading, a dotted leader, and the page it is
+// on, right-aligned to the margin. A heading too long for one line wraps and
+// the page number sits on its last line, without the dots.
+function renderTocEntry(
+  doc: PDFKit.PDFDocument,
+  el: HTMLElement,
+  level: number,
+  page: number | undefined,
+  style: TextStyle,
+): void {
+  const text = el.text.replace(/\s+/g, ' ').trim();
+  const bold = level === 1;
+  const size = level === 1 ? 11 : 10.5;
+  const left = doc.page.margins.left + (level - 1) * 18;
+  const right = doc.page.width - doc.page.margins.right;
+  const font = fontFor({ ...style, bold });
+  doc.font(font).fontSize(size);
+  if (
+    doc.y + doc.currentLineHeight(true) >
+    doc.page.height - doc.page.margins.bottom
+  )
+    doc.addPage();
+  const num = page != null ? String(page) : '00';
+  const numW = doc.widthOfString(num);
+  const textW = doc.widthOfString(text);
+  const gap = 6;
+  const y = doc.y;
+  if (textW + gap * 2 + numW <= right - left) {
+    const dotW = doc.widthOfString('.');
+    const dots = '.'.repeat(
+      Math.max(0, Math.floor((right - left - textW - numW - gap * 2) / dotW)),
+    );
+    doc.text(text, left, y, { lineBreak: false });
+    doc.text(dots, left + textW + gap, y, { lineBreak: false });
+    if (page != null) doc.text(num, right - numW, y, { lineBreak: false });
+    doc.x = doc.page.margins.left;
+    doc.y = y + doc.currentLineHeight(true) + 5;
+  } else {
+    // too long for one line: the number goes on the first line, the heading
+    // wraps beside it
+    if (page != null)
+      doc.text(num, right - numW, y, { lineBreak: false, width: numW + 2 });
+    doc.text(text, left, y, { width: right - left - numW - gap * 2 });
+    doc.x = doc.page.margins.left;
+    doc.y += 5;
+  }
 }
 
 function renderInlineParagraph(

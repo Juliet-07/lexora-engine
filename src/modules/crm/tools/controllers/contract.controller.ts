@@ -66,6 +66,7 @@ import {
   UpdateClauseChangeStatusDto,
   UpdateContractGovernanceDto,
   UpdateContractSetupDto,
+  UpdateContractStructureDto,
   AddConditionPrecedentDto,
   SetConditionPrecedentSatisfiedDto,
 } from '../dtos';
@@ -421,6 +422,21 @@ export class ContractController {
     return this.service.updateSetup(t || u, id, dto, user);
   }
 
+  @Patch(':id/structure')
+  @ApiOperation({
+    summary:
+      'Switch the cover page and the contents page of the contract document on or off, or replace the cover',
+  })
+  updateStructure(
+    @Param('id') id: string,
+    @Body() dto: UpdateContractStructureDto,
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.service.updateStructure(t || u, id, dto, user);
+  }
+
   // ── Delete ────────────────────────────────────────────────
   @Get(':id/delete-impact')
   @UserTypes(UserType.TENANT)
@@ -637,6 +653,27 @@ export class ContractController {
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="contract-${id}.pdf"`,
+      'Content-Length': buffer.length,
+    });
+    res.send(buffer);
+  }
+
+  @Get(':id/export-pdf')
+  @ApiOperation({
+    summary:
+      'Export the contract as a PDF at any stage — the executed copy once both sides have signed, otherwise the document as it stands',
+  })
+  async exportPdf(
+    @Param('id') id: string,
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.service.exportPdf(t || u, id);
+    const ascii = filename.replace(/[^\x20-\x7e]/g, '').replace(/"/g, '');
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
       'Content-Length': buffer.length,
     });
     res.send(buffer);
@@ -860,7 +897,14 @@ export class ToolContractSigningController {
     this.service.recordView(token).catch((err) => {
       console.error(`Failed to record view for token ${token}:`, err);
     });
-    return contract;
+    // which side of the contract this link is for (a contract the firm only
+    // drafted has a separate link for each party)
+    const signerParty = await this.service.getTokenParty(token);
+    const plain =
+      typeof (contract as any).toObject === 'function'
+        ? (contract as any).toObject()
+        : contract;
+    return { ...plain, signerParty };
   }
 
   @Post(':token/comment')

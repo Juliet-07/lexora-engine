@@ -110,6 +110,13 @@ function tocSection(title: string, entries: TocEntry[]): string {
   );
 }
 
+function emptyTocSection(title: string): string {
+  return (
+    `<section data-contract-part="toc" data-toc-title="${escapeAttr(title)}">` +
+    `<h2 data-toc-heading>${title}</h2></section>`
+  );
+}
+
 /**
  * Put a document's parts together. With no cover and no contents the body is
  * returned untouched, so a plain template still produces a plain document.
@@ -120,6 +127,9 @@ export function composeContractDocument(parts: {
   tocEnabled?: boolean | null;
   tocTitle?: string | null;
   body: string;
+  /** Keep a contents page even while the body has no headings yet (a
+   *  contract being written by hand — the entries appear as it grows). */
+  keepEmptyToc?: boolean;
 }): string {
   // numbers of a house-style body are always recomputed (it may have been
   // assembled from clauses or edited somewhere that does not number)
@@ -134,6 +144,8 @@ export function composeContractDocument(parts: {
       out.push(
         tocSection(parts.tocTitle?.trim() || DEFAULT_TOC_TITLE, entries),
       );
+    } else if (parts.keepEmptyToc) {
+      out.push(emptyTocSection(parts.tocTitle?.trim() || DEFAULT_TOC_TITLE));
     }
   }
   if (!out.length) return body;
@@ -182,6 +194,7 @@ export function refreshTableOfContents(html: string): string {
     tocEnabled: true,
     tocTitle: p.tocTitle,
     body: p.body,
+    keepEmptyToc: true,
   });
 }
 
@@ -208,5 +221,71 @@ export function renderTemplateDocument(
     tocEnabled: template.tocEnabled,
     tocTitle: template.tocTitle,
     body: render(template.content ?? '', fields),
+  });
+}
+
+// ── Cover page of a contract someone writes themselves ─────────
+
+const esc = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export interface CoverParty {
+  name: string;
+  /** "the Retailer", "the Vendor" … printed under the name when given */
+  role?: string;
+}
+
+/**
+ * The standard cover page: title, "between A and B", reference and date.
+ * Plain centred paragraphs, so the person can restyle it afterwards in the
+ * same editor. Parties with no name are left out rather than printed blank.
+ */
+export function buildDefaultCover(i: {
+  title: string;
+  parties: CoverParty[];
+  reference?: string;
+  date?: string;
+}): string {
+  const out: string[] = [
+    `<h1 style="text-align:center">${esc(i.title || 'Agreement')}</h1>`,
+  ];
+  const parties = i.parties.filter((p) => p.name?.trim());
+  parties.forEach((p, idx) => {
+    out.push(
+      `<p style="text-align:center">${idx === 0 ? 'between' : 'and'}</p>`,
+      `<p style="text-align:center"><strong>${esc(p.name.trim())}</strong></p>`,
+    );
+    if (p.role?.trim())
+      out.push(`<p style="text-align:center">(${esc(p.role.trim())})</p>`);
+  });
+  const meta = [
+    i.reference ? `Reference ${esc(i.reference)}` : '',
+    i.date ? esc(i.date) : '',
+  ].filter(Boolean);
+  if (meta.length)
+    out.push(`<p style="text-align:center">${meta.join(' · ')}</p>`);
+  return out.join('');
+}
+
+/**
+ * Change a document's structure without touching its text: switch the cover
+ * page and the contents page on or off, or replace the cover. `cover`
+ * undefined keeps the cover as it is; null/'' removes it.
+ */
+export function restructureDocument(
+  html: string,
+  change: {
+    cover?: string | null;
+    tocEnabled?: boolean;
+    tocTitle?: string;
+  },
+): string {
+  const p = splitContractDocument(html);
+  return composeContractDocument({
+    cover: change.cover === undefined ? p.cover : change.cover,
+    tocEnabled: change.tocEnabled === undefined ? p.hasToc : change.tocEnabled,
+    tocTitle: change.tocTitle ?? p.tocTitle,
+    body: p.body,
+    keepEmptyToc: true,
   });
 }

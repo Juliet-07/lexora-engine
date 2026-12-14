@@ -17,8 +17,12 @@ import {
   sameText,
 } from 'src/common/utils/contract-clauses.util';
 import {
+  buildDefaultCover,
+  composeContractDocument,
   refreshTableOfContents,
   renderTemplateDocument,
+  restructureDocument,
+  splitContractDocument,
 } from 'src/common/utils/contract-structure.util';
 import {
   BadRequestException,
@@ -82,6 +86,8 @@ import {
   SubmitContractSignatureDto,
   UpdateContractGovernanceDto,
   UpdateContractSetupDto,
+  UpdateContractStructureDto,
+  ContractDrafterFieldsDto,
   AddConditionPrecedentDto,
   SetConditionPrecedentSatisfiedDto,
 } from '../dtos';
@@ -492,12 +498,41 @@ export class ContractService {
       dto.counterpartyEmail,
     );
     const ref = await this.nextRef(tId);
+    const secondParty = this.secondPartyFromDto(dto, counterpartyEmail);
+    // Own text can still have the proper shape: a cover page and a contents
+    // page in front of the body (the contents fill in as headings are added).
+    let renderedBody = dto.content ?? '';
+    if (dto.withCover || dto.withContents) {
+      renderedBody = composeContractDocument({
+        cover: dto.withCover
+          ? buildDefaultCover({
+              title: dto.title,
+              parties: await this.coverParties(
+                tenantId,
+                counterparty,
+                secondParty,
+              ),
+              reference: ref,
+              date: new Date().toISOString().slice(0, 10),
+            })
+          : '',
+        tocEnabled: !!dto.withContents,
+        body: renderedBody,
+        keepEmptyToc: true,
+      });
+    }
     const created = await this.model.create({
       tenantId: tId,
       ref,
       title: dto.title,
       counterparty,
       counterpartyEmail,
+      tenantIsParty: !secondParty,
+      secondParty,
+      // a contract that is not the firm's own carries none of its branding
+      showLetterhead: dto.showLetterhead ?? !secondParty,
+      // own text: the person's own formatting unless they ask for house style
+      styleMode: dto.styleMode ?? 'free',
       type:
         dto.type ??
         inferContractType({ title: dto.title, withVendor: !!dto.vendorId }),
@@ -514,7 +549,7 @@ export class ContractService {
       // Real, directly-authored content — a contract doesn't need a
       // template to have real text a tenant can review, edit, and
       // eventually send for signature.
-      renderedBody: dto.content ?? '',
+      renderedBody,
       requiresSignature: true,
       signatureStatus: SignatureStatus.NOT_SENT,
     });
@@ -1030,6 +1065,29 @@ export class ContractService {
       dto.vendorId !== undefined ||
       dto.counterparty !== undefined ||
       dto.counterpartyEmail !== undefined;
+    const SECOND_KEYS = [
+      'secondPartyName',
+      'secondPartyEmail',
+      'secondPartyRepresentativeName',
+      'secondPartyRepresentativeTitle',
+      'secondPartyAddress',
+      'secondPartyJurisdiction',
+    ] as const;
+    const changesSecondParty =
+      dto.tenantIsParty !== undefined ||
+      SECOND_KEYS.some((k) => dto[k] !== undefined);
+    if (changesSecondParty && onboardingLinked) {
+      throw new ConflictException(
+        'This contract belongs to an onboarding — its parties come from the onboarding record.',
+      );
+    }
+    if (changesSecondParty && identityLocked) {
+      throw new ConflictException(
+        signedOff
+          ? 'This contract has been signed, so its parties can no longer be changed. Use an amendment to change the terms.'
+          : 'This contract has been sent for signature, so its parties can no longer be changed. Decline or recall it first.',
+      );
+    }
     if (changesParty && onboardingLinked) {
       throw new ConflictException(
         'This contract belongs to an onboarding — change who it is with from the onboarding record.',
@@ -1071,6 +1129,8 @@ export class ContractService {
         'leadProfessionalTitle',
         'tenantRegisteredAddress',
         'tenantCompanyJurisdiction',
+        ...SECOND_KEYS,
+        'tenantIsParty',
       ].some((k) => (dto as any)[k] !== undefined);
     if (material) {
       await this.guardApprovalOnEdit(c, user, 'The contract setup was edited');
@@ -1157,6 +1217,50 @@ export class ContractService {
     for (const k of text) {
       if (dto[k] !== undefined) (c as any)[k] = dto[k].trim();
     }
+    // Who the second party is: the firm itself, or — when the firm only
+    // drafted the contract — an outside party that signs by email.
+    if (changesSecondParty) {
+      const makeDrafterOnly =
+        dto.tenantIsParty === false ||
+        (dto.tenantIsParty === undefined && this.isDrafterOnly(c));
+      if (makeDrafterOnly) {
+        const cur = c.secondParty;
+        const merged: ContractDrafterFieldsDto = {
+          tenantIsParty: false,
+          secondPartyName: dto.secondPartyName ?? cur?.name,
+          secondPartyEmail: dto.secondPartyEmail ?? cur?.email,
+          secondPartyRepresentativeName:
+            dto.secondPartyRepresentativeName ?? cur?.representativeName,
+          secondPartyRepresentativeTitle:
+            dto.secondPartyRepresentativeTitle ?? cur?.representativeTitle,
+          secondPartyAddress: dto.secondPartyAddress ?? cur?.address,
+          secondPartyJurisdiction:
+            dto.secondPartyJurisdiction ?? cur?.jurisdiction,
+        };
+        const becoming = !this.isDrafterOnly(c);
+        // validated first, so a refused change leaves the contract untouched
+        const second = this.secondPartyFromDto(merged, c.counterpartyEmail);
+        c.tenantIsParty = false;
+        c.secondParty = second as any;
+        // a contract that is not the firm's own is not dressed as one
+        if (becoming && dto.showLetterhead === undefined)
+          c.showLetterhead = false;
+      } else {
+        c.tenantIsParty = true;
+        c.secondParty = null;
+      }
+    }
+    if (
+      this.isDrafterOnly(c) &&
+      c.secondParty?.email &&
+      c.secondParty.email === (c.counterpartyEmail ?? '').toLowerCase()
+    ) {
+      throw new BadRequestException(
+        'The two parties need different email addresses — each receives their own signing link.',
+      );
+    }
+    if (dto.showLetterhead !== undefined) c.showLetterhead = dto.showLetterhead;
+    if (dto.styleMode !== undefined) c.styleMode = dto.styleMode;
     if (dto.value !== undefined) c.value = dto.value;
     if (dto.currency !== undefined && dto.currency.trim())
       c.currency = dto.currency.trim().toUpperCase();
@@ -1171,6 +1275,72 @@ export class ContractService {
       occurredAt: new Date(),
       actor: 'tenant',
       message: 'Contract setup details were edited',
+      tenantUserId: null,
+    } as any);
+    c.markModified('approval');
+    await c.save();
+    return this.withLiveGovernanceData(tenantId, c.toObject());
+  }
+
+  // ── Cover page and contents page ────────────────────────────────
+  // A contract written by hand has no cover or contents until the person asks
+  // for them. The contents are rebuilt from the headings every time the text
+  // is saved, so they never drift from it.
+  async updateStructure(
+    tenantId: string,
+    id: string,
+    dto: UpdateContractStructureDto,
+    user?: RequestUser,
+  ) {
+    const c = await this.model.findOne({
+      _id: id,
+      tenantId: new Types.ObjectId(tenantId),
+    });
+    if (!c) throw new NotFoundException('Contract not found');
+    if (
+      c.signatureStatus !== SignatureStatus.NOT_SENT &&
+      c.signatureStatus !== SignatureStatus.SENT
+    ) {
+      throw new ConflictException(
+        'This contract has already been signed or declined and its document can no longer be changed.',
+      );
+    }
+    if (c.signature || c.tenantSignature) {
+      throw new ConflictException(
+        'A party has already signed this contract, so its document can no longer be changed.',
+      );
+    }
+    await this.guardApprovalOnEdit(c, user, 'The document layout was edited');
+
+    const current = splitContractDocument(c.renderedBody ?? '');
+    let cover: string | undefined;
+    if (dto.cover === false) cover = '';
+    else if (dto.coverHtml !== undefined && !dto.resetCover)
+      cover = dto.coverHtml;
+    else if (dto.cover === true || dto.resetCover) {
+      if (dto.resetCover || !current.cover.trim()) {
+        cover = buildDefaultCover({
+          title: c.title,
+          parties: await this.coverParties(
+            tenantId,
+            c.counterparty,
+            this.isDrafterOnly(c) ? c.secondParty : null,
+          ),
+          reference: c.ref,
+          date: new Date().toISOString().slice(0, 10),
+        });
+      }
+    }
+    c.renderedBody = restructureDocument(c.renderedBody ?? '', {
+      cover,
+      tocEnabled: dto.contents,
+      tocTitle: dto.contentsTitle,
+    });
+    c.interactions.push({
+      type: ToolContractInteractionType.UPDATED,
+      occurredAt: new Date(),
+      actor: 'tenant',
+      message: 'Cover page / contents page changed',
       tenantUserId: null,
     } as any);
     c.markModified('approval');
@@ -1519,6 +1689,92 @@ export class ContractService {
     return { counterparty: fallbackName, counterpartyEmail: fallbackEmail };
   }
 
+  // The second party of a contract the firm only DRAFTED. The firm is not a
+  // party, so its own details must never be put in the document: the
+  // second party's name and email are required (it signs by email), and
+  // must be a different address from the first party's.
+  private secondPartyFromDto(
+    dto: ContractDrafterFieldsDto,
+    firstPartyEmail: string,
+  ) {
+    if (dto.tenantIsParty !== false) return null;
+    const name = dto.secondPartyName?.trim();
+    const email = dto.secondPartyEmail?.trim().toLowerCase();
+    if (!name || !email) {
+      throw new BadRequestException(
+        'This contract is between two other parties, so add the second party’s name and email address — they receive it for signing.',
+      );
+    }
+    if (email === (firstPartyEmail ?? '').trim().toLowerCase()) {
+      throw new BadRequestException(
+        'The two parties need different email addresses — each receives their own signing link.',
+      );
+    }
+    return {
+      name,
+      email,
+      representativeName: dto.secondPartyRepresentativeName?.trim() ?? '',
+      representativeTitle: dto.secondPartyRepresentativeTitle?.trim() ?? '',
+      address: dto.secondPartyAddress?.trim() ?? '',
+      jurisdiction: dto.secondPartyJurisdiction?.trim() ?? '',
+    };
+  }
+
+  // Who is named on the contract's cover page: the two parties, with the
+  // firm only when it really is one of them.
+  private async coverParties(
+    tenantId: string,
+    counterparty: string,
+    secondParty: { name: string } | null,
+  ) {
+    const first = secondParty
+      ? secondParty.name
+      : await resolveBusinessName(this.userModel, tenantId);
+    return [{ name: first }, { name: counterparty }];
+  }
+
+  private isDrafterOnly(c: { tenantIsParty?: boolean }) {
+    return c.tenantIsParty === false;
+  }
+
+  // The letterhead image for this contract's PDFs — none when the contract
+  // is switched to carry no firm branding.
+  private async letterheadFor(
+    tenantId: string,
+    c: { showLetterhead?: boolean },
+  ) {
+    if (c.showLetterhead === false) return null;
+    const letterhead = await this.letterheadService.getMine(tenantId);
+    return (letterhead as any)?.imagePath ?? null;
+  }
+
+  private async draftPdfFor(
+    tenantId: string,
+    c: ToolContractDocument_,
+  ): Promise<Buffer> {
+    const businessName = await resolveBusinessName(this.userModel, tenantId);
+    return this.pdfService.buildDraftContractPdf(
+      c.renderedBody,
+      c.title,
+      businessName,
+      await this.letterheadFor(tenantId, c),
+      c.showLetterhead !== false,
+    );
+  }
+
+  private async signedPdfFor(
+    tenantId: string,
+    c: ToolContractDocument_,
+  ): Promise<Buffer> {
+    const businessName = await resolveBusinessName(this.userModel, tenantId);
+    return this.pdfService.buildSignedContractPdf(
+      c,
+      businessName,
+      await this.letterheadFor(tenantId, c),
+      c.showLetterhead !== false,
+    );
+  }
+
   // Real generation from a real template — authored or uploaded,
   // either a tenant's own or a published platform one. Authored
   // templates get real merge-field substitution; uploaded ones
@@ -1546,8 +1802,7 @@ export class ContractService {
       }
     }
 
-    const tenantCompany = await loadTenantCompany(this.userModel, tenantId);
-    const businessName = tenantCompany.name;
+    const firmCompany = await loadTenantCompany(this.userModel, tenantId);
     const { counterparty, counterpartyEmail } = await this.resolveCounterparty(
       tenantId,
       dto.clientId,
@@ -1555,6 +1810,32 @@ export class ContractService {
       dto.counterparty,
       dto.counterpartyEmail,
     );
+    // When the firm only drafts the contract, "our" side of the document is
+    // the second party the person typed in — never the firm's own details.
+    const secondParty = this.secondPartyFromDto(dto, counterpartyEmail);
+    const tenantCompany = secondParty
+      ? {
+          name: secondParty.name,
+          registeredAddress: secondParty.address,
+          jurisdiction: secondParty.jurisdiction,
+          registrationNumber: '',
+          taxId: '',
+          email: secondParty.email,
+          phone: '',
+          representative: secondParty.representativeName,
+          representativeTitle: secondParty.representativeTitle,
+        }
+      : firmCompany;
+    const businessName = tenantCompany.name;
+    if (secondParty) {
+      dto = {
+        ...dto,
+        tenantCompanyJurisdiction: secondParty.jurisdiction,
+        tenantRegisteredAddress: secondParty.address,
+        leadProfessionalName: secondParty.representativeName,
+        leadProfessionalTitle: secondParty.representativeTitle,
+      };
+    }
 
     // Real merge-field substitution for both — an uploaded template's
     // content is now real, extracted HTML (via mammoth at upload
@@ -1628,6 +1909,10 @@ export class ContractService {
       title: dto.title,
       counterparty,
       counterpartyEmail,
+      tenantIsParty: !secondParty,
+      secondParty,
+      showLetterhead: dto.showLetterhead ?? !secondParty,
+      styleMode: dto.styleMode ?? null,
       type:
         dto.type ??
         inferContractType({
@@ -1673,6 +1958,7 @@ export class ContractService {
   private async issueSigningToken(
     contract: ToolContractDocument_,
     expiresInHours: number,
+    party: 'first' | 'second' = 'first',
   ): Promise<string> {
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000);
@@ -1680,9 +1966,70 @@ export class ContractService {
       contractId: contract._id,
       token,
       expiresAt,
-      issuedToEmail: contract.counterpartyEmail,
+      party,
+      issuedToEmail:
+        party === 'second'
+          ? contract.secondParty!.email
+          : contract.counterpartyEmail,
     });
     return token;
+  }
+
+  // The second party of a contract the firm only drafted signs through its
+  // own emailed link on the public signing page — it is never a client or a
+  // user of the platform.
+  private async sendToSecondParty(
+    tenantId: string,
+    contract: ToolContractDocument_,
+    expiresInHours: number,
+  ): Promise<void> {
+    const sp = contract.secondParty;
+    if (!sp?.email) return;
+    const tenantBaseUrl = process.env.TENANT_APP_URL;
+    if (!tenantBaseUrl) {
+      throw new Error(
+        'TENANT_APP_URL is not configured — cannot build a valid signing link',
+      );
+    }
+    const token = await this.issueSigningToken(
+      contract,
+      expiresInHours,
+      'second',
+    );
+    try {
+      const pdfBuffer = await this.draftPdfFor(tenantId, contract);
+      await this.emailService.sendContractForSignature(
+        {
+          to: sp.email,
+          signerName: sp.name,
+          signingUrl: `${tenantBaseUrl}/sign-tool-contract/${token}`,
+        },
+        pdfBuffer,
+      );
+    } catch (err) {
+      console.error(
+        `Failed to send contract email to the second party of ${contract._id}:`,
+        err,
+      );
+    }
+  }
+
+  // Both outside parties have signed: the contract is fully executed. (The
+  // firm does not countersign a contract it only drafted.)
+  private markExecuted(contract: ToolContractDocument_, at: Date) {
+    contract.signatureStatus = SignatureStatus.COUNTERSIGNED;
+    contract.interactions.push({
+      type: ToolContractInteractionType.COUNTERSIGNED,
+      occurredAt: at,
+      actor: 'signer',
+      message: 'Both parties have signed',
+      tenantUserId: null,
+    } as any);
+    if (!contract.executedOn) contract.executedOn = at;
+    if (!contract.effectiveOn) contract.effectiveOn = at;
+    if (contract.stage !== ContractStage.ACTIVE) {
+      contract.stage = ContractStage.ACTIVE;
+    }
   }
 
   async sendForSignature(
@@ -1711,15 +2058,54 @@ export class ContractService {
         'This contract has no counterparty email on file — add one before sending.',
       );
     }
+    const drafterOnly = this.isDrafterOnly(contract);
+    if (drafterOnly) {
+      if (!contract.secondParty?.email) {
+        throw new BadRequestException(
+          'This contract has no second party email on file — add one in the contract setup before sending.',
+        );
+      }
+      // The first party has signed and the second has not: only the second
+      // party's link goes out again.
+      if (
+        contract.signature &&
+        !contract.tenantSignature &&
+        contract.signatureStatus !== SignatureStatus.COUNTERSIGNED
+      ) {
+        contract.interactions.push({
+          type: ToolContractInteractionType.RESENT,
+          occurredAt: new Date(),
+          actor: 'tenant',
+          message: 'Sent again to the second party',
+          tenantUserId: null,
+        } as any);
+        await contract.save();
+        await this.sendToSecondParty(
+          tenantId,
+          contract,
+          dto.expiresInHours ?? DEFAULT_SIGNING_EXPIRY_HOURS,
+        );
+        return contract;
+      }
+    }
+    // The second party signed first and the first has not: only the first
+    // party's link goes out again, and the status stays as it is.
+    const firstOnly =
+      drafterOnly &&
+      !!contract.tenantSignature &&
+      !contract.signature &&
+      contract.signatureStatus !== SignatureStatus.COUNTERSIGNED;
     if (
-      contract.signatureStatus === SignatureStatus.SIGNED ||
-      contract.signatureStatus === SignatureStatus.COUNTERSIGNED
+      !firstOnly &&
+      (contract.signatureStatus === SignatureStatus.SIGNED ||
+        contract.signatureStatus === SignatureStatus.COUNTERSIGNED)
     ) {
       throw new ConflictException('This contract has already been signed.');
     }
 
-    const wasAlreadySent = contract.signatureStatus === SignatureStatus.SENT;
-    contract.signatureStatus = SignatureStatus.SENT;
+    const wasAlreadySent =
+      firstOnly || contract.signatureStatus === SignatureStatus.SENT;
+    if (!firstOnly) contract.signatureStatus = SignatureStatus.SENT;
     contract.interactions.push({
       type: wasAlreadySent
         ? ToolContractInteractionType.RESENT
@@ -1818,14 +2204,7 @@ export class ContractService {
       // Real PDF of the contract as it stands right now, attached
       // alongside the link — so the counterparty has a real
       // document in hand, not just a link to click through.
-      const businessName = await resolveBusinessName(this.userModel, tenantId);
-      const letterhead = await this.letterheadService.getMine(tenantId);
-      const pdfBuffer = await this.pdfService.buildDraftContractPdf(
-        contract.renderedBody,
-        contract.title,
-        businessName,
-        (letterhead as any)?.imagePath ?? null,
-      );
+      const pdfBuffer = await this.draftPdfFor(tenantId, contract);
       await this.emailService.sendContractForSignature(
         {
           to: contract.counterpartyEmail,
@@ -1836,6 +2215,13 @@ export class ContractService {
       );
     } catch (err) {
       console.error(`Failed to send contract email for ${contractId}:`, err);
+    }
+    if (drafterOnly && !firstOnly) {
+      await this.sendToSecondParty(
+        tenantId,
+        contract,
+        dto.expiresInHours ?? DEFAULT_SIGNING_EXPIRY_HOURS,
+      );
     }
     return contract;
   }
@@ -1886,6 +2272,12 @@ export class ContractService {
           contract.signatureStatus === SignatureStatus.COUNTERSIGNED
           ? 'This contract has already been signed and can no longer be edited.'
           : 'This contract was declined and can no longer be edited.',
+      );
+    }
+    // once either party has signed, the text they signed must not change
+    if (contract.signature || contract.tenantSignature) {
+      throw new ConflictException(
+        'A party has already signed this contract, so its text can no longer be edited.',
       );
     }
     await this.guardApprovalOnEdit(
@@ -2099,6 +2491,11 @@ export class ContractService {
       tenantId: new Types.ObjectId(tenantId),
     });
     if (!contract) throw new NotFoundException('Contract not found');
+    if (this.isDrafterOnly(contract)) {
+      throw new ConflictException(
+        'Your firm is not a party to this contract, so there is nothing for it to countersign — the second party signs through its own link.',
+      );
+    }
     if (contract.signatureStatus !== SignatureStatus.SIGNED) {
       throw new ConflictException(
         contract.signatureStatus === SignatureStatus.COUNTERSIGNED
@@ -2142,32 +2539,38 @@ export class ContractService {
       });
     }
 
-    // The vendor becomes genuinely Active only here — once the
-    // contract is fully executed by both sides, not merely
-    // approved. Only ever advances a vendor still in "Approved"
-    // (awaiting its first contract); never touches one that's
-    // already Active, Suspended, or Offboarded.
-    if (contract.vendorId) {
-      const vendor = await this.vendorModel.findOne({
-        _id: contract.vendorId,
-        tenantId: new Types.ObjectId(tenantId),
-      });
-      if (vendor && vendor.status === 'Approved') {
-        vendor.status = 'Active' as any;
-        if (!vendor.onboardedAt) vendor.onboardedAt = signedAt;
-        const months = VENDOR_REVIEW_MONTHS[vendor.reviewFrequency] ?? 12;
-        const next = new Date(signedAt);
-        next.setMonth(next.getMonth() + months);
-        vendor.nextReview = next;
-        vendor.activity.unshift({
-          at: signedAt,
-          text: `Contract "${contract.title}" fully executed — vendor activated`,
-        } as any);
-        await vendor.save();
-      }
-    }
+    await this.activateVendor(tenantId, contract, signedAt);
 
     return contract;
+  }
+
+  // The vendor becomes genuinely Active only once the contract is fully
+  // executed by both sides, not merely approved. Only ever advances a vendor
+  // still in "Approved" (awaiting its first contract); never touches one
+  // that is already Active, Suspended, or Offboarded.
+  private async activateVendor(
+    tenantId: string,
+    contract: ToolContractDocument_,
+    signedAt: Date,
+  ): Promise<void> {
+    if (!contract.vendorId) return;
+    const vendor = await this.vendorModel.findOne({
+      _id: contract.vendorId,
+      tenantId: new Types.ObjectId(tenantId),
+    });
+    if (vendor && vendor.status === 'Approved') {
+      vendor.status = 'Active' as any;
+      if (!vendor.onboardedAt) vendor.onboardedAt = signedAt;
+      const months = VENDOR_REVIEW_MONTHS[vendor.reviewFrequency] ?? 12;
+      const next = new Date(signedAt);
+      next.setMonth(next.getMonth() + months);
+      vendor.nextReview = next;
+      vendor.activity.unshift({
+        at: signedAt,
+        text: `Contract "${contract.title}" fully executed — vendor activated`,
+      } as any);
+      await vendor.save();
+    }
   }
 
   async sendSignedCopy(
@@ -2184,30 +2587,38 @@ export class ContractService {
         'Both parties must sign before the fully-executed copy can be sent.',
       );
     }
-    const businessName = await resolveBusinessName(this.userModel, tenantId);
-    const letterhead = await this.letterheadService.getMine(tenantId);
-    const pdfBuffer = await this.pdfService.buildSignedContractPdf(
-      contract,
-      businessName,
-      (letterhead as any)?.imagePath ?? null,
-    );
+    const pdfBuffer = await this.signedPdfFor(tenantId, contract);
 
+    // A contract the firm only drafted goes to both outside parties.
+    const recipients = [
+      { to: contract.counterpartyEmail, signerName: contract.counterparty },
+      ...(this.isDrafterOnly(contract) && contract.secondParty?.email
+        ? [
+            {
+              to: contract.secondParty.email,
+              signerName: contract.secondParty.name,
+            },
+          ]
+        : []),
+    ];
     try {
-      await this.emailService.sendSignedContractCopy(
-        {
-          to: contract.counterpartyEmail,
-          signerName: contract.counterparty,
-          contractBody: contract.renderedBody,
-          signerSignatureName: contract.signature!.signerName,
-          signerSignedAt: contract.signature!.signedAt,
-          tenantSignatureName: contract.tenantSignature!.signerName,
-          tenantSignedAt: contract.tenantSignature!.signedAt,
-          tenantSignatureImageData:
-            contract.tenantSignature!.signatureImageData,
-          tenantStampImageData: contract.tenantSignature!.stampImageData,
-        },
-        pdfBuffer,
-      );
+      for (const r of recipients) {
+        await this.emailService.sendSignedContractCopy(
+          {
+            to: r.to,
+            signerName: r.signerName,
+            contractBody: contract.renderedBody,
+            signerSignatureName: contract.signature!.signerName,
+            signerSignedAt: contract.signature!.signedAt,
+            tenantSignatureName: contract.tenantSignature!.signerName,
+            tenantSignedAt: contract.tenantSignature!.signedAt,
+            tenantSignatureImageData:
+              contract.tenantSignature!.signatureImageData,
+            tenantStampImageData: contract.tenantSignature!.stampImageData,
+          },
+          pdfBuffer,
+        );
+      }
     } catch (err) {
       console.error(
         `Failed to send signed copy for contract ${contractId}:`,
@@ -2238,13 +2649,33 @@ export class ContractService {
         'Only a fully executed (countersigned) contract can be downloaded as PDF.',
       );
     }
-    const businessName = await resolveBusinessName(this.userModel, tenantId);
-    const letterhead = await this.letterheadService.getMine(tenantId);
-    return this.pdfService.buildSignedContractPdf(
-      contract,
-      businessName,
-      (letterhead as any)?.imagePath ?? null,
-    );
+    return this.signedPdfFor(tenantId, contract as any);
+  }
+
+  // Download the contract as a PDF at ANY stage: the fully executed copy once
+  // both sides have signed, otherwise the document as it stands (the same
+  // layout as the preview, marked as not yet signed). The "executed copy"
+  // download above stays strict for the Execution tab.
+  async exportPdf(
+    tenantId: string,
+    contractId: string,
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const contract = await this.getById(tenantId, contractId);
+    if (!contract.renderedBody) {
+      throw new BadRequestException(
+        'This contract has no content yet — add content or generate it from a template first.',
+      );
+    }
+    const buffer =
+      contract.signatureStatus === SignatureStatus.COUNTERSIGNED
+        ? await this.signedPdfFor(tenantId, contract as any)
+        : await this.draftPdfFor(tenantId, contract as any);
+    const safe =
+      (contract.title ?? 'contract')
+        .replace(/[^\w\- ]+/g, '')
+        .trim()
+        .slice(0, 80) || 'contract';
+    return { buffer, filename: `${safe} (${contract.ref}).pdf` };
   }
 
   // The certificate of signing for a fully executed contract: both
@@ -2265,7 +2696,11 @@ export class ContractService {
         'The signing certificate is available once both parties have signed.',
       );
     }
-    const businessName = await resolveBusinessName(this.userModel, tenantId);
+    // when the firm only drafted the contract, "our side" is the second party
+    const businessName =
+      this.isDrafterOnly(contract) && contract.secondParty?.name
+        ? contract.secondParty.name
+        : await resolveBusinessName(this.userModel, tenantId);
     const client = contract.signature;
     const mine = contract.tenantSignature;
     const countersigner: any = mine.signedByUserId
@@ -2338,7 +2773,7 @@ export class ContractService {
           name: mine.signerName,
           title: 'Countersigned for the company',
           side: businessName,
-          email: countersigner?.email ?? '',
+          email: countersigner?.email ?? contract.secondParty?.email ?? '',
           signed: true,
           method: method(mine.signatureImageData),
           data: mine.signatureImageData ?? mine.signerName,
@@ -2365,14 +2800,7 @@ export class ContractService {
         'This contract has no content yet — add content or generate it from a template first.',
       );
     }
-    const businessName = await resolveBusinessName(this.userModel, tenantId);
-    const letterhead = await this.letterheadService.getMine(tenantId);
-    return this.pdfService.buildDraftContractPdf(
-      contract.renderedBody,
-      contract.title,
-      businessName,
-      (letterhead as any)?.imagePath ?? null,
-    );
+    return this.draftPdfFor(tenantId, contract as any);
   }
 
   // ── SIGNER-FACING (public, token-gated) ──
@@ -2389,6 +2817,13 @@ export class ContractService {
     const contract = await this.model.findById(tokenDoc.contractId);
     if (!contract) throw new NotFoundException('Contract not found.');
     return contract;
+  }
+
+  // Which side a signing link belongs to — the second link only exists on a
+  // contract the firm merely drafted.
+  async getTokenParty(token: string): Promise<'first' | 'second'> {
+    const tokenDoc = await this.tokenModel.findOne({ token }).lean();
+    return tokenDoc?.party === 'second' ? 'second' : 'first';
   }
 
   async recordView(token: string): Promise<void> {
@@ -2460,8 +2895,22 @@ export class ContractService {
 
     const contract = await this.model.findById(tokenDoc.contractId);
     if (!contract) throw new NotFoundException('Contract not found.');
+    const drafterOnly = this.isDrafterOnly(contract);
+    const asSecond = tokenDoc.party === 'second';
+    if (asSecond && !drafterOnly) {
+      throw new ConflictException('This signing link is no longer valid.');
+    }
+    // Normally one signature ends the signing; on a contract the firm only
+    // drafted each party signs for itself and the contract is executed when
+    // both have.
+    const alreadySigned = drafterOnly
+      ? asSecond
+        ? !!contract.tenantSignature
+        : !!contract.signature
+      : contract.signatureStatus === SignatureStatus.SIGNED ||
+        contract.signatureStatus === SignatureStatus.COUNTERSIGNED;
     if (
-      contract.signatureStatus === SignatureStatus.SIGNED ||
+      alreadySigned ||
       contract.signatureStatus === SignatureStatus.COUNTERSIGNED
     ) {
       throw new ConflictException('This contract has already been signed.');
@@ -2473,30 +2922,63 @@ export class ContractService {
     }
 
     const signedAt = new Date();
-    contract.signatureStatus = SignatureStatus.SIGNED;
-    contract.signature = {
-      signedAt,
-      signerName: dto.signerName,
-      signatureImageData: dto.signatureImageData ?? null,
-      ipAddress,
-      userAgent,
-    } as any;
+    if (asSecond) {
+      contract.tenantSignature = {
+        signedAt,
+        signerName: dto.signerName,
+        signedByUserId: null,
+        signatureImageData: dto.signatureImageData ?? null,
+        stampImageData: null,
+        ipAddress,
+        userAgent,
+      } as any;
+    } else {
+      contract.signature = {
+        signedAt,
+        signerName: dto.signerName,
+        signatureImageData: dto.signatureImageData ?? null,
+        ipAddress,
+        userAgent,
+      } as any;
+    }
     contract.interactions.push({
       type: ToolContractInteractionType.SIGNED,
       occurredAt: signedAt,
       actor: 'signer',
-      message: null,
+      message: asSecond ? 'Signed by the second party' : null,
       tenantUserId: null,
     } as any);
+    const bothSigned =
+      drafterOnly && !!contract.signature && !!contract.tenantSignature;
+    if (bothSigned) {
+      this.markExecuted(contract, signedAt);
+    } else if (!asSecond) {
+      // the first party's signature: "signed" (awaiting the other side)
+      contract.signatureStatus = SignatureStatus.SIGNED;
+    }
     await contract.save();
 
     tokenDoc.consumedAt = signedAt;
     await tokenDoc.save();
 
+    if (bothSigned) {
+      await this.activateVendor(String(contract.tenantId), contract, signedAt);
+      if (contract.clientId) {
+        this.eventEmitter.emit('client.document.countersigned', {
+          tenantId: String(contract.tenantId),
+          clientUserId: String(contract.clientId),
+          contractId: String(contract._id),
+          title: contract.title,
+        });
+      }
+    }
+
     try {
       await this.emailService.sendContractSignedConfirmation({
-        to: contract.counterpartyEmail,
-        signerName: contract.counterparty,
+        to: asSecond ? contract.secondParty!.email : contract.counterpartyEmail,
+        signerName: asSecond
+          ? contract.secondParty!.name
+          : contract.counterparty,
       });
     } catch (err) {
       console.error(
@@ -2740,9 +3222,13 @@ export class ClientToolContractService {
     userAgent: string | null,
   ) {
     const contract = await this.getOwnedContract(tenantId, clientUserId, id);
+    const drafterOnly = contract.tenantIsParty === false;
     if (
-      contract.signatureStatus === SignatureStatus.SIGNED ||
-      contract.signatureStatus === SignatureStatus.COUNTERSIGNED
+      drafterOnly
+        ? !!contract.signature ||
+          contract.signatureStatus === SignatureStatus.COUNTERSIGNED
+        : contract.signatureStatus === SignatureStatus.SIGNED ||
+          contract.signatureStatus === SignatureStatus.COUNTERSIGNED
     ) {
       throw new ConflictException('This contract has already been signed.');
     }
@@ -2768,6 +3254,20 @@ export class ClientToolContractService {
       message: null,
       tenantUserId: null,
     } as any);
+    // the firm only drafted it and the other party has already signed
+    if (drafterOnly && contract.tenantSignature) {
+      contract.signatureStatus = SignatureStatus.COUNTERSIGNED;
+      contract.interactions.push({
+        type: ToolContractInteractionType.COUNTERSIGNED,
+        occurredAt: signedAt,
+        actor: 'signer',
+        message: 'Both parties have signed',
+        tenantUserId: null,
+      } as any);
+      if (!contract.executedOn) contract.executedOn = signedAt;
+      if (!contract.effectiveOn) contract.effectiveOn = signedAt;
+      contract.stage = ContractStage.ACTIVE;
+    }
     await contract.save();
 
     try {
