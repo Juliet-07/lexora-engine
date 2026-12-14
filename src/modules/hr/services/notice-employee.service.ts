@@ -41,8 +41,67 @@ export class NoticeEmployeeService {
     return e;
   }
 
+  /**
+   * A notice is delivered to the people its audience matched at the
+   * moment it was sent. Someone who joined, moved team, changed type or
+   * was reactivated afterwards would never see a notice that is still
+   * live for everyone else. So whenever an employee looks at their
+   * inbox, any current notice (sent in the last 90 days, not expired)
+   * whose audience rule covers them is delivered to them now. Notices
+   * addressed to named people are never added this way.
+   */
+  private async catchUp(employee: any) {
+    try {
+      const have: any[] = await this.notices.recipientModel
+        .find({ employeeId: employee._id })
+        .select('noticeId')
+        .lean();
+      const now = new Date();
+      const candidates: any[] = await this.notices.noticeModel
+        .find({
+          tenantId: employee.tenantId,
+          status: NoticeStatus.SENT,
+          sentAt: { $gte: new Date(now.getTime() - 90 * 86400000) },
+          _id: { $nin: have.map((h) => h.noticeId) },
+          'audience.type': { $ne: 'individuals' },
+          $or: [
+            { expiresAt: null },
+            { expiresAt: { $exists: false } },
+            { expiresAt: { $gt: now } },
+          ],
+        })
+        .select('_id audience')
+        .lean();
+      const due: any[] = [];
+      for (const n of candidates) {
+        if (await this.notices.matchesAudience(employee, n.audience)) {
+          due.push(n);
+        }
+      }
+      if (!due.length) return;
+      await this.notices.recipientModel
+        .insertMany(
+          due.map((n) => ({
+            tenantId: employee.tenantId,
+            noticeId: n._id,
+            employeeId: employee._id,
+            deliveredAt: now,
+          })),
+          { ordered: false },
+        )
+        .catch(() => undefined); // a duplicate row means it was already there
+      await this.notices.noticeModel.updateMany(
+        { _id: { $in: due.map((n) => n._id) } },
+        { $inc: { recipientCount: 1 } },
+      );
+    } catch {
+      // Catching up must never stop the inbox from loading.
+    }
+  }
+
   /** Sent or archived notices addressed to this employee, not expired. */
   private async inbox(employee: any) {
+    await this.catchUp(employee);
     const recs: any[] = await this.notices.recipientModel
       .find({ employeeId: employee._id })
       .lean();
@@ -146,7 +205,18 @@ export class NoticeEmployeeService {
   }
 
   async list(userId: string, filter: string) {
-    const employee = await this.mustEmployee(userId);
+    const employee = await this.employeeFor(userId);
+    // A login with no employee record (an owner browsing the employee
+    // workspace, or an account not yet linked to a profile) gets an
+    // honest empty inbox the page can explain, not an error.
+    if (!employee) {
+      return {
+        counts: { action: 0, unread: 0, ack: 0, all: 0 },
+        items: [],
+        questionsEnabled: true,
+        hasProfile: false,
+      };
+    }
     const all = await this.inbox(employee);
     const pred: Record<string, (x: any) => boolean> = {
       action: (x) => this.needsAction(x),
@@ -166,12 +236,14 @@ export class NoticeEmployeeService {
       counts,
       items: rows.map((x) => this.listItem(x)),
       questionsEnabled: settings.questions,
+      hasProfile: true,
     };
   }
 
   private async mustMine(employee: any, id: string) {
     if (!Types.ObjectId.isValid(id))
       throw new NotFoundException('Notice not found');
+    await this.catchUp(employee);
     const r: any = await this.notices.recipientModel.findOne({
       noticeId: oid(id),
       employeeId: employee._id,

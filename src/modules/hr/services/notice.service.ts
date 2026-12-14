@@ -327,6 +327,53 @@ export class NoticeService {
     return this.employeeModel.find(base).lean();
   }
 
+  /**
+   * Does this one employee fall inside an audience rule right now?
+   * The single-person twin of resolveAudience, used to catch people up
+   * on notices that went out before they joined, moved team or were
+   * (re)activated. Specific-people audiences never match: those were a
+   * deliberate choice of names at send time.
+   */
+  async matchesAudience(
+    employee: any,
+    audience: { type: string; values?: string[] } | null | undefined,
+    depth = 0,
+  ): Promise<boolean> {
+    if (!audience || !employee) return false;
+    if (!REACHABLE_STATUSES.includes(employee.employmentStatus)) return false;
+    const values = (audience.values ?? []).map(String);
+    switch (audience.type) {
+      case NoticeAudienceType.ALL:
+        return true;
+      case NoticeAudienceType.DEPARTMENTS:
+        return !!employee.teamId && values.includes(String(employee.teamId));
+      case NoticeAudienceType.LOCATIONS:
+        return (
+          !!employee.locationId && values.includes(String(employee.locationId))
+        );
+      case NoticeAudienceType.TYPES:
+        return values.includes(String(employee.employmentType));
+      case NoticeAudienceType.NEW_JOINERS:
+        return (
+          !!employee.startDate &&
+          new Date(employee.startDate).getTime() >=
+            Date.now() - NEW_JOINER_DAYS * DAY
+        );
+      case NoticeAudienceType.GROUP: {
+        if (depth > 0 || !values[0] || !Types.ObjectId.isValid(values[0]))
+          return false;
+        const g: any = await this.groupModel
+          .findOne({ _id: oid(values[0]), tenantId: employee.tenantId })
+          .lean();
+        return g
+          ? this.matchesAudience(employee, g.audience, depth + 1)
+          : false;
+      }
+      default:
+        return false;
+    }
+  }
+
   private audienceLabel(
     a: { type: string; values?: string[] },
     dir: { teams: Map<string, string>; locations: Map<string, string> },
