@@ -13,6 +13,7 @@ import {
   ValidateNested,
   IsIn,
   IsBoolean,
+  Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -196,6 +197,9 @@ export class CreateEmployeeDto {
   @ApiPropertyOptional({ example: 'RWF', default: 'RWF' })
   @IsOptional()
   @IsString()
+  @Matches(/^[A-Za-z]{3}$/, {
+    message: 'salaryCurrency must be a 3-letter currency code, e.g. TZS',
+  })
   salaryCurrency?: string;
 
   @ApiPropertyOptional({ example: 'monthly' })

@@ -486,6 +486,15 @@ export class EmployeeService {
     }
   }
 
+  /** The account's base currency (USD when none was ever set). */
+  private async tenantBaseCurrency(tenantId: Types.ObjectId): Promise<string> {
+    const tenant: any = await this.userModel
+      .findById(tenantId)
+      .select('tenantProfile.baseCurrency')
+      .lean();
+    return String(tenant?.tenantProfile?.baseCurrency || 'USD').toUpperCase();
+  }
+
   async createEmployee(
     dto: CreateEmployeeDto,
     tenantId: string,
@@ -653,6 +662,12 @@ export class EmployeeService {
       mustChangePassword: true,
     });
 
+    // Paid in the currency chosen; when none was, the tenant's own base
+    // currency (a Tanzanian firm's staff are in TZS, not a fixed default).
+    const salaryCurrency = (
+      dto.salaryCurrency || (await this.tenantBaseCurrency(tId))
+    ).toUpperCase();
+
     // ── Create employee record ────────────────────────────────
     // The number is issued here (per tenant, collision-safe) — see
     // employee-number.util.
@@ -691,7 +706,7 @@ export class EmployeeService {
           ? new Date(dto.probationEndDate)
           : null,
         salary: dto.salary ?? null,
-        salaryCurrency: dto.salaryCurrency ?? 'RWF',
+        salaryCurrency,
         salaryFrequency: dto.salaryFrequency ?? 'monthly',
         bankName: dto.bankName ?? null,
         bankAccountNumber: dto.bankAccountNumber ?? null,
@@ -703,7 +718,7 @@ export class EmployeeService {
           key: a.key,
           label: a.label,
           amount: a.amount,
-          currency: dto.salaryCurrency ?? 'RWF',
+          currency: salaryCurrency,
         })),
         annualLeaveBalance: dto.annualLeaveBalance ?? 21,
         sickLeaveBalance: dto.sickLeaveBalance ?? 10,

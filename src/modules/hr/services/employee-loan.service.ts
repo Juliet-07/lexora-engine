@@ -173,12 +173,20 @@ export class EmployeeLoanService {
     employeeId: string,
     dto: RequestLoanDto,
   ): Promise<EmployeeLoanDocument> {
+    // A loan is in the currency chosen, otherwise the one the employee is
+    // paid in (not a fixed national currency).
+    const paidIn = (
+      await this.employeeModel
+        .findById(employeeId)
+        .select('salaryCurrency')
+        .lean()
+    )?.salaryCurrency;
     return this.loanModel.create({
       employeeId: new Types.ObjectId(employeeId),
       tenantId: new Types.ObjectId(tenantId),
       label: dto.label,
       principalAmount: dto.amountRequested,
-      currency: dto.currency ?? 'RWF',
+      currency: dto.currency ?? paidIn ?? 'RWF',
       monthlyInstallment: 0,
       outstandingBalance: dto.amountRequested,
       requestedReason: dto.reason,
@@ -227,7 +235,7 @@ export class EmployeeLoanService {
       employeeId: employee._id,
       label: dto.label,
       principalAmount: dto.principalAmount,
-      currency: dto.currency ?? 'RWF',
+      currency: dto.currency ?? employee.salaryCurrency ?? 'RWF',
       monthlyInstallment: dto.monthlyInstallment,
       outstandingBalance: dto.principalAmount,
       status: LoanStatus.ACTIVE,
