@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   IsString,
   IsOptional,
@@ -482,6 +482,14 @@ export class CreateTaxObligationDto {
   @Max(31)
   dueDay?: number;
 }
+
+// Editing an obligation on the calendar: every field of the create form
+// is optional. A Draft can change anything; a Filed obligation is locked
+// to name, notes, priority and the person responsible (enforced in the
+// service). Sending `responsibleId: null` clears the assignee.
+export class UpdateTaxObligationDto extends PartialType(
+  CreateTaxObligationDto,
+) {}
 
 // Recording a filing: multipart, with the return and the proof of
 // payment as files (`returnFile`, `popFile`).

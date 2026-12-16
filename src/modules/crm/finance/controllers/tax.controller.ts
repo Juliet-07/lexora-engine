@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Body,
   Param,
@@ -40,6 +41,7 @@ import {
 import { RecordFilingFiles } from '../services/tax.service';
 import {
   CreateTaxObligationDto,
+  UpdateTaxObligationDto,
   RecordTaxFilingDto,
   RejectTaxFilingDto,
   UpdateEbmReceiptDto,
@@ -158,6 +160,43 @@ export class TaxObligationController {
   @ApiOperation({ summary: 'The tax calendar' })
   getAll(@CurrentUser('sub') u: string, @CurrentUser('tenantId') t: string) {
     return this.service.getAll(t || u);
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    summary:
+      'Edit a tax obligation. A Draft can change anything; a Filed one only its name, notes, priority and person responsible (owner only); one waiting for approval is locked.',
+  })
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateTaxObligationDto,
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+    @CurrentUser('userType') userType: string,
+  ) {
+    return this.service.update(t || u, id, dto, {
+      id: u,
+      name: await this.actorName(u),
+      userType,
+    });
+  }
+
+  @Delete(':id')
+  @ApiOperation({
+    summary:
+      'Delete a tax obligation (and its calendar entry and uploaded filing files). A Filed one can only be deleted by the account owner; one waiting for approval must be approved or sent back first.',
+  })
+  async remove(
+    @Param('id') id: string,
+    @CurrentUser('sub') u: string,
+    @CurrentUser('tenantId') t: string,
+    @CurrentUser('userType') userType: string,
+  ) {
+    return this.service.remove(t || u, id, {
+      id: u,
+      name: await this.actorName(u),
+      userType,
+    });
   }
 
   @Get('responsible-options')

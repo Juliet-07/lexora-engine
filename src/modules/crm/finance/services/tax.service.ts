@@ -20,7 +20,11 @@ import {
   TaxRecurrence,
 } from '../schemas';
 import { EbmStatus } from '../schemas';
-import { CreateTaxObligationDto, RecordTaxFilingDto } from '../dtos';
+import {
+  CreateTaxObligationDto,
+  RecordTaxFilingDto,
+  UpdateTaxObligationDto,
+} from '../dtos';
 import { InvoiceService } from './invoice.service';
 import { BillService } from './purchases.service';
 import { PayrollRunService } from 'src/modules/hr/services/payroll-run.service';
@@ -741,6 +745,212 @@ export class TaxObligationService {
     });
     if (!o) throw new NotFoundException('Tax obligation not found');
     return o;
+  }
+
+  // Fields that stay editable once an obligation is Filed — the record of
+  // what was filed (period, due date, amount, currency, recurrence…) is
+  // locked.
+  private static readonly FILED_EDITABLE = [
+    'name',
+    'notes',
+    'priority',
+    'responsibleId',
+  ];
+
+  // Edit an obligation on the calendar.
+  //  • Draft — anything can change (the period is rebuilt from the
+  //    type/year/month/quarter the same way creating it does).
+  //  • Pending approval — locked: the owner has to approve it or send it
+  //    back first, otherwise the figures being approved could change.
+  //  • Filed — the account owner only, and only the name, notes, priority
+  //    and person responsible.
+  async update(
+    tenantId: string,
+    id: string,
+    dto: UpdateTaxObligationDto,
+    actor: TaxActor,
+  ) {
+    const o = await this.getDoc(tenantId, id);
+    if (o.status === TaxObligationStatus.PENDING_APPROVAL)
+      throw new ConflictException(
+        'This filing is waiting for the owner. Approve it or send it back before editing the obligation.',
+      );
+
+    const given = Object.entries(dto)
+      .filter(([, v]) => v !== undefined)
+      .map(([k]) => k);
+
+    if (o.status === TaxObligationStatus.FILED) {
+      if (!isOwner(actor))
+        throw new ForbiddenException(
+          'Only the account owner can edit a filed obligation.',
+        );
+      const locked = given.filter(
+        (k) => !TaxObligationService.FILED_EDITABLE.includes(k),
+      );
+      if (locked.length)
+        throw new BadRequestException(
+          'A filed obligation is locked — only its name, notes, priority and person responsible can change.',
+        );
+    }
+
+    const d: any = dto;
+    const before = {
+      dueOn: o.dueOn.getTime(),
+      period: o.period,
+      type: o.type,
+      recurring: o.recurring,
+      frequency: o.frequency,
+    };
+
+    if (d.name !== undefined) o.name = String(d.name).trim();
+    if (d.notes !== undefined) o.notes = d.notes;
+    if (d.priority !== undefined) o.priority = d.priority;
+    if (d.responsibleId !== undefined) {
+      const r = await this.responsibleFor(
+        tenantId,
+        d.responsibleId || undefined,
+      );
+      o.responsibleId = r.responsibleId;
+      o.responsibleName = r.responsibleName;
+    }
+
+    if (o.status === TaxObligationStatus.DRAFT) {
+      if (d.type !== undefined) o.type = d.type;
+      if (d.jurisdiction !== undefined) o.jurisdiction = d.jurisdiction;
+      if (d.currency) o.currency = String(d.currency).toUpperCase();
+      if (d.amount !== undefined) o.amount = d.amount;
+      if (d.requireDocuments !== undefined)
+        o.requireDocuments = d.requireDocuments;
+      if (d.dueOn !== undefined) o.dueOn = new Date(d.dueOn);
+
+      // Period — rebuilt only when something about it was sent.
+      const periodGiven = [
+        'periodType',
+        'periodYear',
+        'periodMonth',
+        'periodQuarter',
+        'period',
+      ].some((k) => d[k] !== undefined);
+      if (periodGiven) {
+        const type: TaxPeriodType = d.periodType ?? o.periodType;
+        if (type === TaxPeriodType.ONCE_OFF) {
+          const label = (
+            d.period ??
+            (o.periodType === TaxPeriodType.ONCE_OFF ? o.period : '')
+          )
+            .toString()
+            .trim();
+          if (!label)
+            throw new BadRequestException('Give the period this covers.');
+          o.periodType = type;
+          o.period = label;
+          o.periodStart = null;
+        } else {
+          const cur = o.periodStart ? new Date(o.periodStart) : null;
+          const year = d.periodYear ?? cur?.getUTCFullYear();
+          const month =
+            d.periodMonth ?? (cur ? cur.getUTCMonth() + 1 : undefined);
+          const quarter =
+            d.periodQuarter ??
+            (cur ? Math.floor(cur.getUTCMonth() / 3) + 1 : undefined);
+          if (!year)
+            throw new BadRequestException('Choose the year of the period.');
+          if (type === TaxPeriodType.MONTHLY && !month)
+            throw new BadRequestException('Choose the month of the period.');
+          if (type === TaxPeriodType.QUARTERLY && !quarter)
+            throw new BadRequestException('Choose the quarter of the period.');
+          const start = periodStartFor(type, year, month, quarter);
+          o.periodType = type;
+          o.periodStart = start;
+          o.period = periodLabelFor(type, start!);
+        }
+      }
+
+      // Recurrence — a chain that has already rolled forward (nextDueOn
+      // cleared) is not restarted, so no duplicate obligation appears.
+      const recurring = d.recurring ?? o.recurring;
+      const frequency = d.frequency ?? o.frequency;
+      if (recurring && !frequency)
+        throw new BadRequestException('Choose how often it recurs.');
+      if (recurring && o.periodType === TaxPeriodType.ONCE_OFF)
+        throw new BadRequestException('A once-off obligation cannot recur.');
+      const wasLive = o.recurring && o.nextDueOn !== null;
+      o.recurring = !!recurring;
+      o.frequency = recurring ? frequency : null;
+      o.dueDay = recurring
+        ? (d.dueDay ?? o.dueDay ?? o.dueOn.getUTCDate())
+        : null;
+      if (!recurring) o.nextDueOn = null;
+      else if (wasLive || !before.recurring)
+        o.nextDueOn = nextDueDate(o.dueOn, o.frequency!, o.dueDay!);
+    }
+
+    await o.save();
+
+    // Keep the Finance calendar entry in step with the obligation.
+    const calendarChanged =
+      before.dueOn !== o.dueOn.getTime() ||
+      before.period !== o.period ||
+      before.type !== o.type ||
+      before.recurring !== o.recurring ||
+      before.frequency !== o.frequency;
+    if (calendarChanged) {
+      await this.calendarEventModel
+        .deleteMany({
+          tenantId: o.tenantId,
+          sourceType: 'TaxObligation',
+          sourceId: o._id,
+        })
+        .catch(() => undefined);
+      if (o.recurring) {
+        const tenant = await this.userModel.findById(tenantId).lean();
+        await this.calendarEventModel
+          .create({
+            tenantId: o.tenantId,
+            title: `${o.type} due — ${o.period}`,
+            date: o.dueOn.toISOString().slice(0, 10),
+            time: '09:00',
+            layer: CalendarLayer.FINANCE,
+            recurrence: FREQUENCY_CALENDAR_RULE[o.frequency!],
+            createdBy: tenant?.tenantProfile?.businessName || 'Your firm',
+            sourceType: 'TaxObligation',
+            sourceId: o._id,
+          })
+          .catch(() => undefined);
+      }
+    }
+    return this.normalize(o.toObject());
+  }
+
+  // Delete an obligation: its calendar entry and any uploaded filing
+  // files go with it. A Draft can be deleted by anyone with Finance
+  // access; a Filed one is a filing record, so the account owner only;
+  // one waiting for approval has to be approved or sent back first.
+  // Deleting the live end of a recurring chain stops the chain (no next
+  // period is created) — earlier and later entries are separate records
+  // and are left alone.
+  async remove(tenantId: string, id: string, actor: TaxActor) {
+    const o = await this.getDoc(tenantId, id);
+    if (o.status === TaxObligationStatus.PENDING_APPROVAL)
+      throw new ConflictException(
+        'This filing is waiting for the owner. Approve it or send it back before deleting the obligation.',
+      );
+    if (o.status === TaxObligationStatus.FILED && !isOwner(actor))
+      throw new ForbiddenException(
+        'Only the account owner can delete a filed obligation.',
+      );
+    removeFile(o.filing?.returnFile?.path);
+    removeFile(o.filing?.popFile?.path);
+    await this.calendarEventModel
+      .deleteMany({
+        tenantId: o.tenantId,
+        sourceType: 'TaxObligation',
+        sourceId: o._id,
+      })
+      .catch(() => undefined);
+    await o.deleteOne();
+    return { deleted: true, id: String(id) };
   }
 
   // Record the filing: the date, the amount paid, the return and the
